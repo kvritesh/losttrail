@@ -52,15 +52,18 @@ def main():
         browser = p.chromium.launch(channel="msedge")
         page = browser.new_page(viewport={"width": a.width, "height": a.height})
         page.goto(URL)
-        settle(page, 6000)
+        settle(page, 14000)   # allow the 3D library to load and the terrain to build
         shot(page, out / "01_search_start.png", a.width, a.height)
 
         click(page, r"\+30 min", times=2)
+        page.wait_for_timeout(3000)
         shot(page, out / "02_search_1h.png", a.width, a.height)
 
-        box = page.locator("[data-testid='stPlotlyChart']").first.bounding_box()
-        page.mouse.click(box["x"] + box["width"] * 0.47, box["y"] + box["height"] * 0.40)
-        settle(page, 1500)
+        box = page.locator("iframe").first.bounding_box()      # the 3D terrain component
+        page.mouse.move(box["x"] + box["width"] * 0.50, box["y"] + box["height"] * 0.47)
+        page.wait_for_timeout(800)
+        page.mouse.click(box["x"] + box["width"] * 0.50, box["y"] + box["height"] * 0.47)
+        settle(page, 4000)
         shot(page, out / "03_square_selected.png", a.width, a.height)
 
         for _ in range(16):
@@ -77,10 +80,24 @@ def main():
         settle(page)
         shot(page, out / "07_method.png", a.width, a.height)
 
+        # The 2D map (Settings -> Map view), in a fresh session.
+        page = browser.new_page(viewport={"width": a.width, "height": a.height})
+        page.goto(URL)
+        settle(page, 8000)
+        page.evaluate("document.querySelector('[data-testid=stPopoverButton]').click()")
+        page.wait_for_timeout(1500)
+        page.evaluate("""() => { const l = [...document.querySelectorAll('label')]
+            .find(e => e.innerText.includes('2D map — priority squares')); if (l) l.click(); }""")
+        settle(page, 2500)
+        page.keyboard.press("Escape")
+        page.mouse.click(5, 5)
+        settle(page, 1500)
+        shot(page, out / "08_map_2d.png", a.width, a.height)
+
         # Settings with the historical-records layer on, in a fresh session.
         page = browser.new_page(viewport={"width": a.width, "height": a.height})
         page.goto(URL)
-        settle(page, 6000)
+        settle(page, 12000)
         page.evaluate("document.querySelector('[data-testid=stPopoverButton]').click()")
         page.wait_for_timeout(1500)
         page.evaluate("""() => { const l = [...document.querySelectorAll('label')]

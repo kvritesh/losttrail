@@ -190,3 +190,24 @@ def test_history_note_counts_are_consistent():
     assert "24 of 42 records used" in note
     pooled = ui.history_note(HistorySummary(n_records=5, n_used=5, pooled=True, weight=0.1, median_km=1.0), "f", "upload")
     assert "All 5 records used" in pooled
+
+
+# ---------- 3D terrain view ----------
+
+def test_terrain_args_carry_real_model_data(sim):
+    from ui.terrain_view import terrain_args
+    a = terrain_args(sim, selected=(5, 4), reveal=True)
+    t = sim.scenario.terrain
+    assert np.array(a["elev"]).shape == (50, 50) and np.array(a["cum"]).shape == (50, 50)
+    assert np.allclose(a["cum"], np.round(containment_map(sim.agent.belief.p), 4))
+    assert np.allclose(np.array(a["seg"]["p"]).sum(), 1.0, atol=1e-3)
+    assert a["lkp"] == list(t.lkp) and a["selected"] == [5, 4] and a["person"] == list(sim.scenario.person)
+    assert np.array(a["srch"]).sum() == len({(s["r"], s["c"]) for s in sim.trace})
+    assert a["terrain_sig"] == terrain_args(sim)["terrain_sig"]  # stable: terrain is rebuilt only when it changes
+    assert terrain_args(sim)["person"] is None
+
+
+def test_terrain_component_files_present():
+    html = (ROOT / "ui" / "terrain3d" / "index.html").read_text(encoding="utf-8")
+    for needed in ("streamlit:componentReady", "streamlit:setComponentValue", "aCum", "OrbitControls", "error"):
+        assert needed in html

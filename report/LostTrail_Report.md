@@ -521,23 +521,29 @@ Matplotlib (experiments and figures); Streamlit and Plotly (dashboard); pytest (
 PDF generation). No paid APIs or services are used, and no language model is involved in any decision.
 
 **Application.** The Streamlit interface was designed for a search coordinator rather than an AI specialist.
-The *Search* screen is a terrain map (contours, relief, water, trails, cliffs) overlaid with the 500 m priority
-squares of §4.11, the last-seen point, team positions and their next targets, beside a short briefing: one
-sentence on where the person most likely is and with what probability, each team's assignment and walking time,
-and a plain-language summary of what changed after each advance. Users set three things (who is missing, how many
-teams, the last-seen square — chosen by clicking the map) and have three actions (start/pause, +30 minutes,
-restart). Clicking a square shows its probability, distance and bearing from the last-seen point, how much of it
-has been searched and how its probability has changed. Advanced options — detailed 100 m probability view,
-historical records, search time, planning method, model mismatch, scenario number and a demonstration-only reveal
-of the true location — sit in a Settings panel. *Evidence* presents the experiments in plain language with
-confidence intervals; *Method* explains the reasoning with interactive examples; a closed "Technical details"
-section exposes POS, entropy, containment areas and the utility table for expert users.
+The *Search* screen centres on a **3D terrain view** (a small Three.js component written without a build step):
+LostTrail's own 50 × 50 elevation grid is upsampled to a smooth 151 × 151 mesh and drawn with a visual-only vertical
+exaggeration, an elevation-and-slope colour palette, a low raking sun with shadows, light fog, a diorama base and
+low-poly trees on forest cells — rendering techniques adapted from the author's earlier DisasterReady project, while
+the geometry remains exactly the terrain the agent searches. The probability layer is computed in the fragment
+shader from the containment field of the current belief at 100 m cell resolution (red: smallest area holding 50 %
+of the probability; amber: the next 30 %; boundary lines on the 50 % and 80 % levels) and mixed in before lighting so
+the relief stays readable. Searched cells, team positions, their routes and the last-seen point are drawn from the
+simulation. Hovering shows a 500 m square's exact probability; clicking returns the cell to Python, where the side
+panel shows the square's probability, distance and bearing from the last-seen point, search coverage and change
+since the start. The view renders on demand and computes shadows once per scenario, and the application falls back
+automatically to a 2D map of the same belief (500 m squares, §4.11) when WebGL or the 3D library is unavailable.
+Beside the map, a short briefing gives one sentence on where the person most likely is, each team's assignment and
+walking time, and what changed after each advance. Users set three things (who is missing, how many teams, the
+last-seen square) and have three actions (start/pause, +30 minutes, restart). Advanced options sit in a Settings
+panel; *Evidence* presents the experiments in plain language with confidence intervals; *Method* explains the
+reasoning with interactive examples.
 
-**Testing.** 52 automated tests cover: the Bayes update against hand-computed values, the two-pass closed form and
+**Testing.** 54 automated tests cover: the Bayes update against hand-computed values, the two-pass closed form and
 zero-detection invariance; validity of the priors; A\* optimality against Dijkstra on random grids; agreement of the
 Dijkstra travel-time field with A\*; terrain reproducibility and robustness across 120 seeds; reachability of the
 person and LKP; detection bounds; strict information hiding; deterministic simulations for every strategy and every
-ablation variant; valid moves and time budget; correct utility ranking; map squares (exact sums, containment classes, grid references); the historical prior (density normalisation, shrinkage weight, pooling and skipping of bad records, haversine distances, labelling of the synthetic demo set); and the interface helpers (formatting, map labels matching the belief, "what changed" summaries, and figures built from the saved results).
+ablation variant; valid moves and time budget; correct utility ranking; map squares (exact sums, containment classes, grid references); the historical prior (density normalisation, shrinkage weight, pooling and skipping of bad records, haversine distances, labelling of the synthetic demo set); and the interface helpers (formatting, map labels matching the belief, "what changed" summaries, and figures built from the saved results); and the data sent to the 3D view (that it carries the model's real elevation, containment field, searched cells and markers).
 
 ## 10. Conclusion and Future Work
 
@@ -577,12 +583,12 @@ non-myopic planning, for example Monte Carlo tree search over multi-step routes.
 
 ![Search start](../screenshots/01_search_start.png)
 
-<p class="caption">A1. Search screen at the start: priority squares around the last-seen point, teams at base camp
-with their first targets, and the briefing.</p>
+<p class="caption">A1. Search screen at the start: the 3D terrain with the probability overlay (red: 50 % of the
+probability; amber: the next 30 %), the last-seen point, teams with their first routes, and the briefing.</p>
 
 ![After 30 minutes](../screenshots/02_search_1h.png)
 
-<p class="caption">A2. After an advance: searched ground, updated squares and the "what changed" summary.</p>
+<p class="caption">A2. After one hour: searched ground, the updated probability overlay and the "what changed" summary.</p>
 
 ![Selected square](../screenshots/03_square_selected.png)
 
@@ -604,6 +610,10 @@ with their first targets, and the briefing.</p>
 
 <p class="caption">A7. Method: the reasoning steps and interactive examples.</p>
 
+![2D map](../screenshots/08_map_2d.png)
+
+<p class="caption">A8. The 2D map of the same belief (500 m squares with exact percentages), used offline or without WebGL.</p>
+
 ## 13. Appendix B — How to Run
 
 ```
@@ -614,7 +624,7 @@ python -m venv .venv
 pip install -r requirements.txt
 
 streamlit run app.py                       dashboard at http://localhost:8501
-python -m pytest -q                        52 tests
+python -m pytest -q                        54 tests
 python -m experiments.run_experiments      all suites (~9 min on a multi-core machine)
 python -m experiments.analyse              statistics and figures in results/
 ```

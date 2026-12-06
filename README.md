@@ -75,7 +75,7 @@ pip install -r requirements.txt
 | Task | Command |
 |---|---|
 | Launch the dashboard (http://localhost:8501) | `streamlit run app.py` |
-| Run the 52 tests | `python -m pytest -q` |
+| Run the 54 tests | `python -m pytest -q` |
 | Re-run all experiments (~9 min with 24 processes) | `python -m experiments.run_experiments` |
 | Only one suite | `python -m experiments.run_experiments --suite main` (`ablation`, `sensitivity`, `history`, `dev`) |
 | Calibration of the starting map | `python -m experiments.calibration` |
@@ -83,7 +83,8 @@ pip install -r requirements.txt
 | Rebuild the PDF report | `python scripts/build_report.py` |
 | Recapture screenshots (dashboard on port 8517) | `python scripts/capture_screenshots.py` |
 
-Pre-computed results are included in `results/`, so the dashboard's Experiments tab works straight after cloning.
+Pre-computed results are included in `results/`, so the Evidence tab works straight after cloning. The 3D view
+loads three.js from the jsDelivr CDN, so it needs internet access; without it the app shows the 2D map.
 The report and screenshot scripts additionally need `pip install markdown playwright` and Microsoft Edge.
 
 ## Using LostTrail
@@ -91,11 +92,16 @@ The report and screenshot scripts additionally need `pip install markdown playwr
 LostTrail opens on a single screen: a terrain map and a short briefing. Everything technical is one click away,
 not in the way.
 
-* **The map** is divided into 500 m squares with map-style grid references (A–J, 1–10). Each square shows the
-  model's probability that the person is there — the exact sum of the Bayesian belief over the square, so all
-  squares add up to 100 %. **Red** squares are the fewest squares that together hold 50 % of the probability;
-  **amber** squares bring the total to 80 %. Hover or click a square to see its chance, distance and direction from
-  the last-seen point, how much of it has been searched and how its chance has changed.
+* **The 3D terrain map** shows the mountains, valleys, forests, rivers and trails the teams actually search —
+  LostTrail's own 50 × 50 elevation grid, drawn with a visual-only height exaggeration. The probability is painted
+  onto the surface from the model's belief for every 100 m cell: **red** is the smallest area holding 50 % of the
+  probability, **amber** the next 30 %, and everything else keeps its natural colours; thin dark lines mark the 50 %
+  and 80 % boundaries. Searched ground turns grey-blue, teams are numbered markers with dotted routes to their
+  targets. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom; hover shows a square's exact chance and
+  a click opens its details. A faint 500 m grid with references A–J / 1–10 keeps radio-style references usable.
+* **The 2D map** (Settings → Map view) shows the same belief as 500 m squares, each labelled with the exact sum of
+  the belief inside it. It also works offline and on computers without 3D graphics; the app switches to it
+  automatically if the 3D view cannot start.
 * **The briefing** says, in one sentence, where the person most likely is and how sure we are; lists where each
   team is going and how long the walk is; and, after every advance, explains **what changed** ("square F8 dropped
   to 2.0 %; unsearched squares such as F5 gained").
@@ -110,8 +116,16 @@ not in the way.
 
 | | |
 |---|---|
-| ![Selected square](screenshots/03_square_selected.png) | ![Settings with historical records](screenshots/05_settings_history.png) |
-| ![Evidence](screenshots/06_evidence.png) | ![Method](screenshots/07_method.png) |
+| ![Selected square](screenshots/03_square_selected.png) | ![2D map](screenshots/08_map_2d.png) |
+| ![Settings with historical records](screenshots/05_settings_history.png) | ![Evidence](screenshots/06_evidence.png) |
+
+### About the 3D terrain
+
+The look is adapted from my earlier project DisasterReady (visual-only height exaggeration with a contrast stretch,
+an elevation-and-slope colour palette, a low raking sun with shadows, light fog, a diorama base and low-poly trees),
+but the geometry is **not** DisasterReady's generator: it is exactly the terrain LostTrail's agent searches, so what
+you see is what the model uses. Rendering is on demand (only when the camera moves or the data changes), shadows
+are computed once per scenario and trees are instanced, so it runs smoothly on an ordinary laptop.
 
 ## Historical incident records
 
@@ -143,9 +157,10 @@ losttrail/        config, terrain, pathfinding (A*, Dijkstra), belief (prior, Ba
                   regions (500 m squares, priority classes), history (historical-records prior)
 experiments/      run_experiments.py (parallel paired suites), analyse.py (statistics, bootstrap CIs, figures)
 results/          raw per-episode CSVs (incl. dev tuning runs), summary.json/.md, run_meta.json, figures/
-tests/            52 pytest tests (agent, statistics, segments, historical prior, UI helpers)
+tests/            54 pytest tests (agent, statistics, segments, historical prior, UI helpers)
 app.py            Streamlit console (tabs and layout)
-ui/               theme tokens + CSS, plain-language components, map and evidence figures
+ui/               theme tokens + CSS, plain-language components, 2D map and evidence figures,
+                  terrain3d/ (Three.js 3D terrain component, no build step) and terrain_view.py (its data)
 data/incidents/   import template and the synthetic demonstration records
 scripts/          screenshot capture, PDF report builder
 report/           LostTrail_Report.pdf and its Markdown source

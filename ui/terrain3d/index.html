@@ -1,0 +1,414 @@
+<!doctype html>
+<!--
+  LostTrail 3D terrain view — a Streamlit custom component written in plain JavaScript (no build step).
+  Rendering techniques adapted from the author's DisasterReady project (visual-only vertical exaggeration and
+  contrast stretch, elevation/slope palette, raking sun with shadows, sky dome + fog, diorama base, low-poly
+  trees). The terrain is LostTrail's own 50 x 50 elevation grid; the probability overlay is computed per pixel
+  from the containment field of the real Bayesian belief sent by Python on every rerun.
+-->
+<html><head><meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: #F4F1EA; overflow: hidden;
+    font-family: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif; }
+  #wrap { position: relative; width: 100%; height: 100%; }
+  canvas { display: block; outline: none; touch-action: none; }
+  #tip { position: absolute; pointer-events: none; background: #fff; border: 1px solid #CFC8BA; border-radius: 6px;
+    padding: 6px 9px; font-size: 12px; line-height: 1.45; color: #1D232B; box-shadow: 0 2px 10px rgba(0,0,0,.10);
+    display: none; white-space: nowrap; }
+  #ctrl { position: absolute; right: 10px; top: 10px; display: flex; gap: 6px; }
+  #ctrl button { font: 600 12px 'IBM Plex Sans', 'Segoe UI', sans-serif; background: rgba(255,255,255,.94);
+    border: 1px solid #CFC8BA; border-radius: 6px; padding: 6px 10px; cursor: pointer; color: #1D232B; }
+  #ctrl button:hover { border-color: #1D232B; }
+  #ctrl button:focus-visible { outline: 2px solid #1F3A5F; outline-offset: 1px; }
+  #hint { position: absolute; left: 10px; bottom: 8px; font-size: 11px; color: #5B636D;
+    background: rgba(255,255,255,.80); padding: 3px 8px; border-radius: 5px; }
+  #msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #5B636D; font-size: 14px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="wrap">
+  <div id="msg">Loading 3D terrain…</div>
+  <div id="tip" role="tooltip"></div>
+  <div id="ctrl"><button id="reset" title="Back to the default view">Reset view</button>
+    <button id="top" title="Look straight down">Top view</button></div>
+  <div id="hint">Drag to rotate · right-drag or arrow keys to pan · scroll to zoom · click to inspect</div>
+</div>
+<script type="module">
+// ---------------------------------------------------------------- Streamlit component protocol (no library)
+const post = (type, extra = {}) => window.parent.postMessage({ isStreamlitMessage: true, type, ...extra }, "*");
+const setValue = (value) => post("streamlit:setComponentValue", { value, dataType: "json" });
+let pending = null, apply = null, frameHeight = 700;
+window.addEventListener("message", (e) => {
+  if (!e.data || e.data.type !== "streamlit:render") return;
+  const args = e.data.args || {};
+  if (args.height && args.height !== frameHeight) { frameHeight = args.height; post("streamlit:setFrameHeight", { height: frameHeight }); }
+  if (apply) apply(args); else pending = args;
+});
+post("streamlit:componentReady", { apiVersion: 1 });
+post("streamlit:setFrameHeight", { height: frameHeight });
+
+const msg = document.getElementById("msg");
+function fail(kind, detail) {
+  msg.textContent = kind === "webgl" ? "3D view unavailable (WebGL is disabled)." : "3D view unavailable (could not load the 3D library).";
+  setValue({ error: kind, detail: String(detail).slice(0, 200), nonce: Date.now() });
+}
+
+let THREE, OrbitControls;
+try {
+  THREE = await import("three");
+  ({ OrbitControls } = await import("three/addons/controls/OrbitControls.js"));
+} catch (err) { fail("load", err); throw err; }
+
+// ---------------------------------------------------------------- constants
+const N = 50, SUB = 3, HALF = N / 2, HSCALE = 12.5, BASE_Y = -1.6;
+const col = (h) => new THREE.Color(h);
+const PAL = { meadow: col("#86ad62"), forest: col("#4c8650"), dense: col("#2e5d38"), rock: col("#ab9a78"),
+  cap: col("#e9e2d0"), scree: col("#a89878"), river: col("#4f86b8"), trail: col("#d2c096"), cliff: col("#7d7466") };
+const TREE_COLORS = [col("#3b6b47"), col("#4f8759"), col("#2e5339")];
+const U = {
+  uHigh: { value: col("#E4501E") }, uMed: { value: col("#F4B942") }, uInk: { value: col("#1D232B") },
+  uNavy: { value: col("#1F3A5F") }, uHighA: { value: 0.66 }, uMedA: { value: 0.46 },
+  uSel: { value: new THREE.Vector4(0, 0, 0, 0) },
+};
+
+// ---------------------------------------------------------------- renderer, scene, camera
+const wrap = document.getElementById("wrap");
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+} catch (err) { fail("webgl", err); throw err; }
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(wrap.clientWidth, frameHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;  // terrain and trees are static: shadows are recomputed only when they change
+wrap.prepend(renderer.domElement);
+renderer.domElement.tabIndex = 0;
+renderer.domElement.setAttribute("aria-label", "3D terrain map. Drag to rotate, scroll to zoom, arrow keys to pan.");
+
+const scene = new THREE.Scene();
+scene.background = null;  // transparent: the page colour shows through
+scene.fog = new THREE.FogExp2("#F4F1EA", 0.0045);
+const camera = new THREE.PerspectiveCamera(38, wrap.clientWidth / frameHeight, 0.5, 900);
+const HOME = { pos: new THREE.Vector3(20, 58, 70), target: new THREE.Vector3(0, 0, 3) };
+camera.position.copy(HOME.pos);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(HOME.target);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.minDistance = 14; controls.maxDistance = 150;
+controls.maxPolarAngle = Math.PI / 2.12;
+controls.screenSpacePanning = false;
+controls.listenToKeyEvents(window);
+
+// lights: low warm sun (raking light + shadows), sky/ground fill, cool back light
+scene.add(new THREE.HemisphereLight("#d5eaf7", "#c9b896", 0.55));
+scene.add(new THREE.AmbientLight(0xffffff, 0.22));
+const sun = new THREE.DirectionalLight("#fff0d8", 2.0);
+sun.position.set(48, 30, -6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 160 });
+sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
+scene.add(sun);
+const fill = new THREE.DirectionalLight("#8fb0c9", 0.3); fill.position.set(-30, 18, 30); scene.add(fill);
+
+// ---------------------------------------------------------------- helpers
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function mulberry32(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+// cell-centred bilinear sample of a 50x50 grid at continuous cell coordinates (u = x + 25, v = z + 25)
+function bilinear(g, u, v) {
+  const fu = Math.max(0, Math.min(N - 1, u - 0.5)), fv = Math.max(0, Math.min(N - 1, v - 0.5));
+  const c0 = Math.min(N - 2, Math.floor(fu)), r0 = Math.min(N - 2, Math.floor(fv)), tu = fu - c0, tv = fv - r0;
+  const a = g[r0][c0] * (1 - tu) + g[r0][c0 + 1] * tu, b = g[r0 + 1][c0] * (1 - tu) + g[r0 + 1][c0 + 1] * tu;
+  return a * (1 - tv) + b * tv;
+}
+const cellOf = (x, z) => [Math.max(0, Math.min(N - 1, Math.floor(z + HALF))), Math.max(0, Math.min(N - 1, Math.floor(x + HALF)))];
+let T = null;   // current terrain data
+const heightAt = (x, z) => T ? T.vis(x + HALF, z + HALF) : 0;
+const centerOf = ([r, c]) => [c + 0.5 - HALF, r + 0.5 - HALF];
+
+function labelSprite(text, { size = 0.9, color = "#1D232B", bg = "rgba(255,255,255,0.92)", bold = true } = {}) {
+  const pad = 14, fs = 44, cv = document.createElement("canvas"), ctx = cv.getContext("2d");
+  ctx.font = `${bold ? 600 : 500} ${fs}px IBM Plex Sans, Segoe UI, sans-serif`;
+  const w = Math.ceil(ctx.measureText(text).width) + pad * 2, h = fs + pad * 1.4;
+  cv.width = w; cv.height = h;
+  ctx.font = `${bold ? 600 : 500} ${fs}px IBM Plex Sans, Segoe UI, sans-serif`;
+  if (bg) { ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(0, 0, w, h, 12); ctx.fill(); }
+  ctx.fillStyle = color; ctx.textBaseline = "middle"; ctx.fillText(text, pad, h / 2 + 2);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, fog: false,
+    toneMapped: false }));
+  sp.scale.set(size * w / h, size, 1); sp.renderOrder = 10;
+  return sp;
+}
+
+// ---------------------------------------------------------------- terrain (rebuilt only when the scenario changes)
+let terrainMesh = null, staticGroup = null, trees = null, treeCells = [], treeBase = [];
+const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 });
+material.onBeforeCompile = (shader) => {
+  Object.assign(shader.uniforms, U);
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nattribute float aCum;\nattribute float aSrch;\nvarying float vCum;\nvarying float vSrch;\nvarying vec2 vXZ;")
+    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCum = aCum; vSrch = aSrch; vXZ = position.xz;");
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", `#include <common>
+      varying float vCum; varying float vSrch; varying vec2 vXZ;
+      uniform vec3 uHigh; uniform vec3 uMed; uniform vec3 uInk; uniform vec3 uNavy;
+      uniform float uHighA; uniform float uMedA; uniform vec4 uSel;`)
+    .replace("#include <color_fragment>", `#include <color_fragment>
+      {
+        vec3 c = diffuseColor.rgb;
+        // ground already searched: desaturated with a navy cast
+        float grey = dot(c, vec3(0.299, 0.587, 0.114));
+        c = mix(c, mix(vec3(grey), uNavy, 0.30), vSrch * 0.55);
+        // probability classes from the containment field (smallest area holding 50 % / 80 % of the belief)
+        float aa = max(fwidth(vCum), 1e-4);
+        float hi = 1.0 - smoothstep(0.5 - aa, 0.5 + aa, vCum);
+        float me = (1.0 - smoothstep(0.8 - aa, 0.8 + aa, vCum)) * (1.0 - hi);
+        c = mix(c, uHigh, hi * uHighA);
+        c = mix(c, uMed, me * uMedA);
+        // boundary lines exactly on the 50 % and 80 % levels
+        float l50 = 1.0 - smoothstep(0.0, 1.3 * aa, abs(vCum - 0.5));
+        float l80 = 1.0 - smoothstep(0.0, 1.3 * aa, abs(vCum - 0.8));
+        c = mix(c, uInk, clamp(l50 * 0.6 + l80 * 0.35, 0.0, 1.0));
+        // faint 500 m grid matching the map references A-J / 1-10
+        vec2 q = (vXZ + 25.0) / 5.0;
+        vec2 gq = abs(fract(q - 0.5) - 0.5) / max(fwidth(q), vec2(1e-4));
+        c = mix(c, uInk, (1.0 - min(min(gq.x, gq.y), 1.0)) * 0.13);
+        // selected square outline
+        if (uSel.z > uSel.x) {
+          vec2 d = min(vXZ - uSel.xy, uSel.zw - vXZ);
+          float inside = step(0.0, d.x) * step(0.0, d.y);
+          float e = min(d.x, d.y), ew = max(fwidth(vXZ.x), 1e-4) * 2.2;
+          c = mix(c, uInk, inside * (1.0 - smoothstep(ew, ew * 1.8, e)) * 0.95);
+        }
+        diffuseColor.rgb = c;
+      }`);
+};
+
+function buildTerrain(a) {
+  if (staticGroup) { scene.remove(staticGroup); staticGroup.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose?.(); }); }
+  staticGroup = new THREE.Group(); scene.add(staticGroup);
+  const elev = a.elev; let emin = Infinity, emax = -Infinity;
+  for (const row of elev) for (const v of row) { emin = Math.min(emin, v); emax = Math.max(emax, v); }
+  // visual-only height: contrast stretch around a pivot, then vertical exaggeration (never fed back to the model)
+  const vis = (u, v) => { const hn = (bilinear(elev, u, v) - emin) / (emax - emin || 1);
+    return Math.max(0, 0.26 + (hn - 0.26) * 1.32) * HSCALE; };
+  T = { vis, emin, emax };
+
+  const V = N * SUB;
+  const geo = new THREE.PlaneGeometry(N, N, V, V); geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position, n = pos.count;
+  const colors = new Float32Array(n * 3), rng = mulberry32(a.terrain_sig % 2147483647 || 7), c = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const x = pos.getX(i), z = pos.getZ(i), u = x + HALF, v = z + HALF;
+    const [r, cc] = cellOf(x, z);
+    let y = vis(u, v);
+    const hn = (bilinear(elev, u, v) - emin) / (emax - emin || 1), slope = bilinear(a.slope, u, v), veg = a.veg[r][cc];
+    c.copy(veg === 0 ? PAL.meadow : veg === 1 ? PAL.forest : PAL.dense);
+    c.lerp(PAL.rock, smooth(0.62, 0.95, hn) * 0.55).lerp(PAL.cap, smooth(0.9, 1.0, hn) * 0.45);
+    if (slope > 26) c.lerp(PAL.scree, Math.min(0.75, (slope - 26) / 20));
+    if (!a.passable[r][cc]) c.lerp(PAL.cliff, 0.8);
+    if (a.trail[r][cc]) c.lerp(PAL.trail, 0.85);
+    if (a.river[r][cc]) { c.lerp(PAL.river, 0.92); y -= 0.12; }
+    const jitter = 0.96 + rng() * 0.08; c.multiplyScalar(jitter);
+    pos.setY(i, y);
+    colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute("aCum", new THREE.BufferAttribute(new Float32Array(n).fill(1), 1));
+  geo.setAttribute("aSrch", new THREE.BufferAttribute(new Float32Array(n), 1));
+  geo.computeVertexNormals();
+  terrainMesh = new THREE.Mesh(geo, material);
+  terrainMesh.castShadow = true; terrainMesh.receiveShadow = true;
+  staticGroup.add(terrainMesh);
+
+  // diorama skirt + base slab (earth layers under the cut-out terrain)
+  const skirtMat = new THREE.MeshStandardMaterial({ color: "#8a6a4f", roughness: 1 });
+  const edges = [[(t) => [t, -HALF]], [(t) => [HALF, t]], [(t) => [-t, HALF]], [(t) => [-HALF, -t]]];
+  for (const [f] of edges) {
+    const pts = [], idx = [], steps = V;
+    for (let k = 0; k <= steps; k++) { const t = -HALF + (k / steps) * N; const [x, z] = f(t);
+      pts.push(x, heightAt(x, z) - (a.river[cellOf(x, z)[0]][cellOf(x, z)[1]] ? 0.12 : 0), z, x, BASE_Y, z); }
+    for (let k = 0; k < steps; k++) { const o = k * 2; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, skirtMat); m.material.side = THREE.DoubleSide; m.receiveShadow = true; staticGroup.add(m);
+  }
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(N + 0.8, 1.4, N + 0.8), new THREE.MeshStandardMaterial({ color: "#6b4f38", roughness: 1 }));
+  slab.position.y = BASE_Y - 0.7; slab.receiveShadow = true; staticGroup.add(slab);
+
+  // low-poly trees on forest cells (instanced; tinted by probability class on every update)
+  treeCells = []; treeBase = [];
+  const trng = mulberry32((a.terrain_sig * 7 + 13) % 2147483647 || 11), mats = [];
+  for (let r = 0; r < N; r++) for (let cc = 0; cc < N; cc++) {
+    const veg = a.veg[r][cc]; if (!veg || a.river[r][cc] || a.trail[r][cc] || !a.passable[r][cc] || a.slope[r][cc] > 34) continue;
+    const k = veg === 2 ? 2 : (trng() < 0.55 ? 1 : 0);
+    for (let j = 0; j < k; j++) {
+      const x = cc - HALF + 0.15 + trng() * 0.7, z = r - HALF + 0.15 + trng() * 0.7, s = 0.7 + trng() * 0.55;
+      const m = new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z), z),
+        new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), trng() * Math.PI * 2), new THREE.Vector3(s, s, s));
+      mats.push(m); treeCells.push([r, cc]); treeBase.push(TREE_COLORS[Math.floor(trng() * 3)].clone());
+    }
+  }
+  const crown = new THREE.ConeGeometry(0.34, 1.05, 6); crown.translate(0, 0.78, 0);
+  const trunk = new THREE.CylinderGeometry(0.05, 0.07, 0.3, 5); trunk.translate(0, 0.15, 0);
+  trees = new THREE.InstancedMesh(crown, new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true }), mats.length);
+  const trunks = new THREE.InstancedMesh(trunk, new THREE.MeshStandardMaterial({ color: "#5c4433", roughness: 0.9 }), mats.length);
+  mats.forEach((m, i) => { trees.setMatrixAt(i, m); trunks.setMatrixAt(i, m); trees.setColorAt(i, treeBase[i]); });
+  trees.castShadow = true; trees.receiveShadow = true; trunks.castShadow = true;
+  staticGroup.add(trees, trunks);
+
+  // edge labels: map grid references
+  for (let k = 0; k < 10; k++) {
+    const L = labelSprite(String.fromCharCode(65 + k), { size: 1.7, bg: null, color: "#3E4650" });
+    L.position.set(k * 5 - HALF + 2.5, heightAt(k * 5 - HALF + 2.5, -HALF + 0.5) + 1.6, -HALF - 1.6); staticGroup.add(L);
+    const R = labelSprite(String(k + 1), { size: 1.7, bg: null, color: "#3E4650" });
+    R.position.set(-HALF - 1.6, heightAt(-HALF + 0.5, k * 5 - HALF + 2.5) + 1.6, k * 5 - HALF + 2.5); staticGroup.add(R);
+  }
+  renderer.shadowMap.needsUpdate = true;
+}
+
+// ---------------------------------------------------------------- dynamic layer (every rerun)
+let markers = null, info = null;
+function drapedLine(from, to, color) {
+  const pts = [];
+  for (let k = 0; k <= 40; k++) { const t = k / 40, x = from[0] + (to[0] - from[0]) * t, z = from[1] + (to[1] - from[1]) * t;
+    pts.push(new THREE.Vector3(x, heightAt(x, z) + 0.35, z)); }
+  const g = new THREE.BufferGeometry().setFromPoints(pts);
+  const l = new THREE.Line(g, new THREE.LineDashedMaterial({ color, dashSize: 0.6, gapSize: 0.4, depthTest: false, transparent: true, opacity: 0.9 }));
+  l.computeLineDistances(); l.renderOrder = 5; return l;
+}
+function pin(x, z, color, height = 3.2) {
+  const g = new THREE.Group(), y = heightAt(x, z);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, height, 8), new THREE.MeshStandardMaterial({ color }));
+  pole.position.set(x, y + height / 2, z); pole.castShadow = false;
+  const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.45), new THREE.MeshStandardMaterial({ color, roughness: 0.5 }));
+  head.position.set(x, y + height + 0.3, z);
+  g.add(pole, head); return { g, top: y + height + 0.3 };
+}
+
+function update(a) {
+  info = a;
+  const pos = terrainMesh.geometry.attributes.position, cum = terrainMesh.geometry.attributes.aCum,
+        srch = terrainMesh.geometry.attributes.aSrch;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i), [r, c] = cellOf(x, z);
+    cum.setX(i, bilinear(a.cum, x + HALF, z + HALF));
+    srch.setX(i, a.srch[r][c]);
+  }
+  cum.needsUpdate = true; srch.needsUpdate = true;
+  // trees take a light tint of the probability class of their cell
+  const hiC = U.uHigh.value, meC = U.uMed.value, tmp = new THREE.Color();
+  for (let i = 0; i < treeCells.length; i++) {
+    const [r, c] = treeCells[i], v = a.cum[r][c];
+    tmp.copy(treeBase[i]); if (v <= 0.5) tmp.lerp(hiC, 0.42); else if (v <= 0.8) tmp.lerp(meC, 0.25);
+    if (a.srch[r][c]) tmp.lerp(U.uNavy.value, 0.22);
+    trees.setColorAt(i, tmp);
+  }
+  if (trees.instanceColor) trees.instanceColor.needsUpdate = true;
+
+  const s = a.selected;
+  U.uSel.value.set(s ? s[1] * 5 - HALF : 0, s ? s[0] * 5 - HALF : 0, s ? s[1] * 5 - HALF + 5 : 0, s ? s[0] * 5 - HALF + 5 : 0);
+
+  if (markers) { scene.remove(markers); markers.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose?.(); }); }
+  markers = new THREE.Group(); scene.add(markers);
+  const [lx, lz] = centerOf(a.lkp);
+  const lk = pin(lx, lz, "#1D232B"); markers.add(lk.g);
+  const ll = labelSprite("Last seen", { size: 1.7 }); ll.position.set(lx, lk.top + 1.2, lz); markers.add(ll);
+  (a.teams || []).forEach(([r, c], i) => {
+    const [x, z] = centerOf([r, c]);
+    const t = a.targets?.[i];
+    if (t) {
+      const [tx, tz] = centerOf(t); markers.add(drapedLine([x, z], [tx, tz], "#1F3A5F"));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.11, 8, 28), new THREE.MeshBasicMaterial({ color: "#1F3A5F", depthTest: false }));
+      ring.rotation.x = Math.PI / 2; ring.position.set(tx, heightAt(tx, tz) + 0.4, tz); ring.renderOrder = 6; markers.add(ring);
+    }
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.62, 18, 12), new THREE.MeshStandardMaterial({ color: "#1F3A5F", roughness: 0.4 }));
+    ball.position.set(x, heightAt(x, z) + 0.75, z); markers.add(ball);
+    const n = labelSprite(String(i + 1), { size: 1.35, bg: "rgba(31,58,95,0.95)", color: "#ffffff" });
+    n.position.set(x, heightAt(x, z) + 2.3, z); markers.add(n);
+  });
+  if (a.found) {
+    const [fx, fz] = centerOf(a.found), f = pin(fx, fz, "#2F7D4F", 4.0); markers.add(f.g);
+    const fl = labelSprite("Found here", { size: 1.7, color: "#2F7D4F" }); fl.position.set(fx, f.top + 1.2, fz); markers.add(fl);
+  }
+  if (a.person) {
+    const [px, pz] = centerOf(a.person), pp = pin(px, pz, "#B42318", 2.6); markers.add(pp.g);
+    const pl = labelSprite("Person (demo)", { size: 1.5, color: "#B42318" }); pl.position.set(px, pp.top + 1.1, pz); markers.add(pl);
+  }
+  dirty = true;
+}
+
+// ---------------------------------------------------------------- interaction
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), tip = document.getElementById("tip");
+function pick(ev) {
+  if (!terrainMesh) return null;
+  const rect = renderer.domElement.getBoundingClientRect();
+  ndc.set(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObject(terrainMesh, false)[0];
+  return hit ? cellOf(hit.point.x, hit.point.z) : null;
+}
+const CLASS = (v) => v <= 0.5 ? "High-probability area" : v <= 0.8 ? "Medium-probability area" : "Lower probability";
+let hoverQueued = null;
+renderer.domElement.addEventListener("pointermove", (ev) => {
+  hoverQueued = ev;
+  requestAnimationFrame(() => {
+    const e = hoverQueued; if (!e || !info) return; hoverQueued = null;
+    const cell = pick(e); if (!cell) { tip.style.display = "none"; return; }
+    const [r, c] = cell, sr = Math.floor(r / 5), sc = Math.floor(c / 5), seg = info.seg;
+    tip.innerHTML = `<b>Square ${seg.ref[sr][sc]}</b> · ${(seg.p[sr][sc] * 100).toFixed(1)} % chance<br>` +
+      `${CLASS(info.cum[r][c])} · ${(seg.srch[sr][sc] * 100).toFixed(0)} % of square searched`;
+    const rect = wrap.getBoundingClientRect();
+    tip.style.left = Math.min(e.clientX - rect.left + 14, rect.width - 230) + "px";
+    tip.style.top = (e.clientY - rect.top + 14) + "px"; tip.style.display = "block";
+  });
+});
+renderer.domElement.addEventListener("pointerleave", () => { tip.style.display = "none"; });
+let down = null;
+renderer.domElement.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener("pointerup", (e) => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5 || e.button !== 0) { down = null; return; }
+  down = null; const cell = pick(e); if (cell) setValue({ r: cell[0], c: cell[1], nonce: Date.now() });
+});
+document.getElementById("reset").onclick = () => { camera.position.copy(HOME.pos); controls.target.copy(HOME.target); dirty = true; };
+document.getElementById("top").onclick = () => { camera.position.set(0, 92, 0.01); controls.target.set(0, 0, 0); dirty = true; };
+window.addEventListener("resize", () => {
+  renderer.setSize(wrap.clientWidth, frameHeight); camera.aspect = wrap.clientWidth / frameHeight;
+  if (typeof curH !== "undefined") curH = frameHeight;
+  camera.updateProjectionMatrix(); dirty = true;
+});
+
+// ---------------------------------------------------------------- render only when something changed
+let dirty = true, builtSig = null;
+controls.addEventListener("change", () => { dirty = true; });
+(function loop() {
+  requestAnimationFrame(loop);
+  const moved = controls.update();
+  if (moved || dirty) { renderer.render(scene, camera); dirty = false; }
+})();
+
+let curH = frameHeight;
+apply = (a) => {
+  if (!a.elev) return;
+  if (a.height && a.height !== curH) {
+    curH = a.height; renderer.setSize(wrap.clientWidth, curH); camera.aspect = wrap.clientWidth / curH; camera.updateProjectionMatrix();
+  }
+  if (a.terrain_sig !== builtSig) { buildTerrain(a); builtSig = a.terrain_sig; }
+  update(a);
+  msg.style.display = "none";
+};
+if (pending) apply(pending);
+</script>
+</body></html>

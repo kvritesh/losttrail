@@ -16,7 +16,7 @@ expanding-square search and 11.7 % for a lawnmower sweep; both differences have 
 | Model mismatch (B) | 34.0 % vs 19.7 % vs 9.3 % |
 | 1 → 4 teams | Bayesian 20 % → 48 %; expanding square 17 % → 26 % |
 | Ablation | no travel cost −11.0 pp (significant); prob-only shortlist −4.3 pp (significant); prior / detection model / coordination variant: no significant change |
-| Tests | 52 passing |
+| Tests | 54 passing |
 
 ## Equations to write on the board
 | | |
@@ -111,19 +111,31 @@ objects, and a test fails if agent code references the hidden location.
 O(E log V) with V = 2,500 and E ≈ 18,000. An episode takes about 1 second.
 
 ## Demo script (3 minutes)
-1. **Search** tab: "The red squares together hold half the probability." Point at the last-seen diamond and read the
-   one-sentence briefing.
-2. Hover a red square: its chance, distance and direction from the last-seen point. Mention that every square's
-   percentage is the exact sum of the model's belief, so all squares add to 100 %.
-3. Press **+30 min** twice. Searched ground turns blue-grey, the squares there drop, and *What changed* explains it.
-   Read one team assignment: "to F8, 2.8 % chance, 57 min walk", which is chance traded against walking time.
-4. Click a square and choose **Mark as the last-seen location**. The whole plan re-centres instantly.
-5. **Settings**: show that the advanced controls live here. Turn on *Demo set (synthetic)* and point at the warning
-   that these are not real incidents and what share of the map they shape.
-6. **Evidence**: the bars that are all clear of zero, the ablation, and "can past incidents help?".
-7. **Method**: move the Bayes slider.
+1. **Search** tab, 3D terrain: "Red is the smallest area holding half the probability; amber holds the next 30 %."
+   Rotate once (drag) and zoom (scroll) to show ridges, valleys, forest and the river.
+2. Hover a red slope: the tooltip gives the square's exact chance. Click it, and the panel shows probability,
+   distance from the last-seen point, search coverage and change since the start.
+3. Press **+30 min** twice. Searched ground turns grey-blue, the overlay retreats from it, and *What changed*
+   explains why. Read one assignment: "to F8, 2.8 % chance, 57 min walk", which is chance traded against walking time.
+4. **Settings**: switch the map view to 2D to show the exact square percentages. Turn on the synthetic demo records
+   and point at the warning that they are not real.
+5. **Evidence**: the bars that are all clear of zero, the ablation, and "can past incidents help?".
+6. **Method**: move the Bayes slider.
 
 ## Questions on the new features
+
+**Is the 3D terrain the same terrain the agent searches?** Yes. It is LostTrail's own elevation grid. Only the
+vertical scale is exaggerated for display, and that never feeds back into slopes, walking speed or the model. The
+rendering style is adapted from DisasterReady, but its terrain generator was deliberately not reused, because that
+would have changed the terrain and every experimental result.
+
+**How is the overlay on the mountains computed?** From the containment field of the current belief, at 100 m cell
+resolution: each cell's value is the total probability of all cells at least as likely. Below 0.5 is red, below 0.8
+is amber. It is evaluated per pixel in the shader and mixed in before lighting, so the slopes stay readable.
+
+**Why does it stay fast?** It renders only when the camera moves or the data changes, shadows are computed once per
+scenario, and trees are instanced.
+
 
 **Why squares and not the raw heatmap?** People plan searches in segments. Each square's value is the exact sum of
 the cell probabilities, so nothing is invented. The 100 m detail view is still in Settings.

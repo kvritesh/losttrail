@@ -57,7 +57,7 @@ def status_block(sim):
       <span style="width:{min(e / sim.cfg.t_max, 1) * 100:.1f}%"></span></div>""")
 
 
-def headline(sim):
+def headline(sim, view="priority"):
     """The one sentence a coordinator needs: where the person most likely is, and how sure we are."""
     km = sim.cfg.cell_m / 1000
     lkp_ref = ref(*segment_of(sim.scenario.terrain.lkp))
@@ -70,6 +70,11 @@ def headline(sim):
     sub = ("Teams have not started searching yet." if len(sim.trace) <= 1 else
            f"Searching so far would have found the person with a <b>{pos * 100:.0f} %</b> chance. Each empty search "
            f"moves the estimate towards ground that has not been searched.")
+    if view == "3d":
+        area = containment_area_km2(sim.agent.belief.p, 0.5, km)
+        return _md(f"""<div class="lt-headline">Half of the probability lies inside the <b>red area</b>
+          ({area:.1f} km²) around the last-seen point in <span class="lt-ref">{lkp_ref}</span>; the amber area holds
+          the next 30 %.</div><div class="lt-sub">{sub}</div>""")
     return _md(f"""
     <div class="lt-headline">The person is most likely within the <b>{s['n_high']} red squares</b>
       ({s['area_high_km2']:.1f} km²) around <span class="lt-ref">{lkp_ref}</span> — together a
@@ -122,16 +127,29 @@ def what_changed(before, sim):
         <span class="lt-ref">{ref(*hi)}</span> (now {after['seg'][hi] * 100:.1f} %).</div>""")
 
 
-def square_detail(row, is_lkp=False):
+def square_detail(row, is_lkp=False, spot_cum=None):
     cls = ["Low", "Medium", "High"][row["cls"]]
     change = row["p"] - row["p0"]
     trend = "unchanged" if abs(change) < 0.0005 else (f"up {change * 100:.1f} points" if change > 0
                                                        else f"down {abs(change) * 100:.1f} points")
     return _md(f"""<div class="lt-headline" style="font-size:1rem">Square <span class="lt-ref">{row['ref']}</span> —
         <b>{row['p'] * 100:.1f} %</b> chance · {cls} priority</div>
-        <div class="lt-sub">{row['dist_km']:.1f} km {row['dir']} of the last-seen point · {row['forest'] * 100:.0f} %
+        <div class="lt-sub">{_where(row)} · {row['forest'] * 100:.0f} %
         woodland · {row['searched'] * 100:.0f} % already searched · {trend} since the search began
-        (was {row['p0'] * 100:.1f} %).{LKP_NOTE if is_lkp else ""}</div>""")
+        (was {row['p0'] * 100:.1f} %).{_spot(spot_cum)}{LKP_NOTE if is_lkp else ""}</div>""")
+
+
+def _where(row):
+    if row["dir"] == "here" or row["dist_km"] < 0.05:
+        return "Contains the last-seen point"
+    return f"{row['dist_km']:.1f} km {row['dir']} of the last-seen point"
+
+
+def _spot(cum):
+    if cum is None:
+        return ""
+    area = "red (high-probability)" if cum <= 0.5 else "amber (medium-probability)" if cum <= 0.8 else "unshaded (lower-probability)"
+    return f" The spot you clicked is in the {area} area."
 
 
 LKP_NOTE = (" <br>This is the last-seen square. Its chance is modest because people rarely stay exactly where they "
@@ -139,6 +157,15 @@ LKP_NOTE = (" <br>This is the last-seen square. Its chance is modest because peo
 
 
 def legend(style):
+    if style == "3d":
+        return ('<div class="lt-legend"><span><i style="background:rgba(194,65,12,.55)"></i>Red — the smallest area holding '
+                '50 % of the probability</span><span><i style="background:rgba(232,162,58,.45)"></i>Amber — the next 30 %'
+                '</span><span><i style="background:#86ad62"></i>Natural colours — the remaining 20 %</span>'
+                f'<span><i style="background:{C["navy"]};border-radius:50%"></i>Search team</span>'
+                '<span><i style="background:rgba(31,58,95,.35)"></i>Searched ground</span></div>'
+                '<div class="lt-note" style="margin-top:4px">The shading is computed from the model\'s probability for '
+                'every 100 m cell; dark lines mark the 50 % and 80 % boundaries. Height is exaggerated for '
+                'readability. Hover for a square\'s chance; click to inspect it.</div>')
     if style == "priority":
         items = [("background:rgba(194,65,12,.42)", "High priority — together 50 % of the chance"),
                  ("background:rgba(232,162,58,.32)", "Medium — the next 30 %"),

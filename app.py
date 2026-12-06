@@ -15,6 +15,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from losttrail.belief import containment_map
 from losttrail.config import PROFILES, SimConfig
 from losttrail.history import build_prior as history_prior
 from losttrail.history import load_incidents
@@ -22,6 +23,7 @@ from losttrail.regions import ref, segment_center, segment_of
 from losttrail.simulation import Simulation, make_scenario
 from ui import components as ui
 from ui import figures as figs
+from ui.terrain_view import terrain_view
 from ui.theme import C, CSS, NAMES, PLOT_CONFIG, STRATEGY_COLORS
 
 st.set_page_config(page_title="LostTrail", page_icon="🧭", layout="wide", initial_sidebar_state="collapsed")
@@ -30,7 +32,7 @@ ROOT = Path(__file__).parent
 RESULTS, DEMO = ROOT / "results", ROOT / "data" / "incidents" / "synthetic_demo.csv"
 ss = st.session_state
 for k, v in {"seed": 18, "profile": "hiker", "teams": 3, "hours": 8, "strategy": "bayesian", "mismatch": False,
-             "reveal": False, "map_style": "priority", "hist_mode": "off", "hist_w": 0.3, "lkp_override": None,
+             "reveal": False, "map_style": "3d", "hist_mode": "off", "hist_w": 0.3, "lkp_override": None,
              "playing": False, "snap": None}.items():
     ss.setdefault(k, v)
 
@@ -107,8 +109,10 @@ top_l, top_r = st.columns([5, 1], vertical_alignment="center")
 top_l.markdown(ui.brand(), unsafe_allow_html=True)
 with top_r.popover("Settings", icon=":material/tune:", use_container_width=True):
     st.markdown("**Map**")
-    st.radio("Map detail", ["priority", "detailed"], key="map_style", horizontal=True,
-             format_func={"priority": "Priority squares", "detailed": "Detailed probability"}.get)
+    st.radio("Map view", ["3d", "priority", "detailed"], key="map_style",
+             format_func={"3d": "3D terrain", "priority": "2D map — priority squares",
+                          "detailed": "2D map — detailed probability"}.get,
+             help="The 2D map works without internet access and on computers without 3D graphics.")
     st.markdown("**Historical incident records**")
     st.radio("Which past incidents should shape the starting map?", list(ui.HIST_OPTIONS), key="hist_mode",
              format_func=ui.HIST_OPTIONS.get)
@@ -150,9 +154,22 @@ with tab_search:
             if sim.done:
                 ss.playing = False
                 st.rerun()
-        sel_state = ss.get("map")
-        pts = (sel_state or {}).get("selection", {}).get("points", []) if sel_state else []
-        selected = tuple(pts[0]["customdata"]) if pts and pts[0].get("customdata") else None
+        view, notice, clicked = ss.map_style, "", None
+        if view == "3d":
+            val = ss.get("terrain3d") or {}
+            if val.get("error"):
+                ss.map3d_failed = True
+            if ss.get("map3d_failed"):
+                view, notice = "priority", ("The 3D view is not available in this browser (it needs WebGL and "
+                                            "internet access for the 3D library), so the 2D map is shown.")
+            elif "r" in val:
+                clicked = (int(val["r"]), int(val["c"]))
+        if view == "3d":
+            selected = segment_of(clicked) if clicked else None
+        else:
+            sel_state = ss.get("map")
+            pts = (sel_state or {}).get("selection", {}).get("points", []) if sel_state else []
+            selected = tuple(pts[0]["customdata"]) if pts and pts[0].get("customdata") else None
         rows = {(r["r"], r["c"]): r for r in figs.segment_table(sim)}
 
         left, right = st.columns([1.75, 1], gap="large")
@@ -167,7 +184,7 @@ with tab_search:
                  f'{" (moved by you)" if ss.lkp_override else ""}. To change it, click a square on the map.</div>')
             html('<hr class="lt-rule">')
             html(ui.status_block(sim))
-            html(ui.headline(sim))
+            html(ui.headline(sim, view))
             if sim.done:
                 if st.button("New search on this scenario", icon=":material/restart_alt:", use_container_width=True):
                     ss.pop("mission_key", None)
@@ -195,11 +212,14 @@ with tab_search:
             html(ui.assignments(sim))
             if selected in rows:
                 html('<div class="lt-h">Selected square</div>')
-                html(ui.square_detail(rows[selected], is_lkp=segment_of(sim.scenario.terrain.lkp) == selected))
+                spot = float(containment_map(sim.agent.belief.p)[clicked]) if clicked else None
+                html(ui.square_detail(rows[selected], is_lkp=segment_of(sim.scenario.terrain.lkp) == selected,
+                                      spot_cum=spot))
                 if st.button(f"Mark {rows[selected]['ref']} as the last-seen location", icon=":material/place:",
                              use_container_width=True, help="Moves the last-seen point to this square and restarts"):
                     ss.lkp_override = segment_center(selected)
                     ss.pop("map", None)
+                    ss.pop("terrain3d", None)
                     st.rerun()
             if ss.lkp_override is not None:
                 if st.button("Back to the reported last-seen location", use_container_width=True):
@@ -213,11 +233,16 @@ with tab_search:
             with st.expander("Technical details"):
                 html(ui.technical_details(sim))
         with left:
-            fig = figs.search_map(sim, ss.map_style, selected, ss.reveal, show_teams=True, height=730)
-            fig.update_traces(selector=dict(type="scatter"), selected=dict(marker=dict(opacity=1)),
-                              unselected=dict(marker=dict(opacity=1)))
-            chart(fig, "map", on_select="rerun", selection_mode="points")
-            html(ui.legend(ss.map_style))
+            if notice:
+                html(f'<div class="lt-callout">{notice}</div>')
+            if view == "3d":
+                terrain_view(sim, selected, ss.reveal, key="terrain3d", height=700)
+            else:
+                fig = figs.search_map(sim, view, selected, ss.reveal, show_teams=True, height=730)
+                fig.update_traces(selector=dict(type="scatter"), selected=dict(marker=dict(opacity=1)),
+                                  unselected=dict(marker=dict(opacity=1)))
+                chart(fig, "map", on_select="rerun", selection_mode="points")
+            html(ui.legend(view))
 
     search_view()
 
