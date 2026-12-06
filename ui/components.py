@@ -82,7 +82,40 @@ def headline(sim, view="priority"):
     <div class="lt-sub">{sub}</div>""")
 
 
-def assignments(sim):
+def mission_line(profile, teams, lkp_ref, moved=False):
+    return _md(f'<div class="lt-mission"><b>{str(profile).title()}</b> · {teams} team{"s" if teams != 1 else ""} · '
+               f'last seen <span class="lt-ref">{lkp_ref}</span>{" (moved)" if moved else ""}</div>')
+
+
+def recommendation(sim):
+    """One sentence on what to do next, taken from the agent's current assignments (nothing is invented)."""
+    if sim.outcome == "FOUND":
+        return ""
+    if sim.done:
+        return '<div class="lt-rec">The search time is used up. Consider more time, more teams or a wider area.</div>'
+    t, seg_p, best = sim.scenario.terrain, segment_probs(sim.agent.belief.p), None
+    for i, pos in enumerate(sim.agent.pos):
+        target, path = sim.agent.targets[i], sim.agent.paths[i]
+        if not sim.active[i] or target is None or not path:
+            continue
+        eta, prev = 0.0, pos
+        for cell in path:
+            eta += step_cost(t, prev, cell)
+            prev = cell
+        if best is None or eta < best[1]:
+            best = (i, eta, segment_of(target))
+    if best is None:
+        return ""
+    i, eta, seg = best
+    if sim.agent.name != "bayesian":
+        return (f'<div class="lt-rec">Fixed pattern (comparison mode): Team {i + 1} continues to '
+                f'<span class="lt-ref">{ref(*seg)}</span>.</div>')
+    return _md(f"""<div class="lt-rec">Next, <b>Team {i + 1}</b> searches towards <span class="lt-ref">{ref(*seg)}</span>
+        — {seg_p[seg] * 100:.1f} % chance, {eta:.0f} min walk. Teams go where they expect to find the person soonest:
+        likely ground that is quick to reach.</div>""")
+
+
+def assignments(sim, note=True):
     t = sim.scenario.terrain
     seg_p = segment_probs(sim.agent.belief.p)
     rows = []
@@ -99,10 +132,11 @@ def assignments(sim):
         seg = segment_of(target)
         rows.append(f'<span class="k">Team {i + 1}</span><span class="m">to <span class="lt-ref">{ref(*seg)}</span> · '
                     f'{seg_p[seg] * 100:.1f} % chance</span><span class="v">{eta:.0f} min walk</span>')
-    note = ("Each team goes where it expects to find the person soonest: a likely square that is close by, "
+    note_text = ("Each team goes where it expects to find the person soonest: a likely square that is close by, "
             "not simply the most likely square." if sim.agent.name == "bayesian"
             else "Teams follow a fixed search pattern (comparison mode, set in Settings).")
-    return _md(f'<div class="lt-list">{"".join(rows)}</div><div class="lt-note" style="margin-top:6px">{note}</div>')
+    extra = f'<div class="lt-note" style="margin-top:6px">{note_text}</div>' if note else ""
+    return _md(f'<div class="lt-list">{"".join(rows)}</div>{extra}')
 
 
 def snapshot(sim):

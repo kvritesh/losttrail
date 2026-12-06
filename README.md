@@ -107,6 +107,9 @@ not in the way.
 * **The briefing** says, in one sentence, where the person most likely is and how sure we are; lists where each
   team is going and how long the walk is; and, after every advance, explains **what changed** ("square F8 dropped
   to 2.0 %; unsearched squares such as F5 gained").
+* **The side panel** is ordered by what a coordinator needs: *Situation* (who, how many teams, last seen), *Search
+  progress* (time, likely area, ground searched, chance found so far), a one-sentence *Recommendation* taken from
+  the agent's current plan, the three actions, *Teams*, and the *Selected square*.
 * **Three inputs:** who is missing (child / hiker / elderly), how many teams are available, and the last-seen
   square (click any square → *Mark as the last-seen location*).
 * **Three actions:** Start / Pause, +30 min, Restart.
@@ -116,6 +119,9 @@ not in the way.
 * **Past incidents** summarises 6,779 real search-and-rescue missions from New York State's open data (2012–2025):
   missions per year, how often people were found outside the planned search area (28 %), and by activity. It is
   context for planners — the agent does not use these records — with source, retrieval date and limitations shown.
+* **Evidence** and **Method** open with a short plain-language view; the full academic material (confidence
+  intervals, ablation, sensitivity, the historical-records study, equations, interactive examples and assumptions)
+  sits in a collapsed **Technical reference** on each tab, so nothing is lost for evaluators.
 * **Evidence** shows whether it works (held-out experiments, ablation, sensitivity, historical-records study, and a
   side-by-side run on the current scenario). **Method** explains the reasoning with two interactive examples.
 
@@ -123,6 +129,7 @@ not in the way.
 |---|---|
 | ![Selected square](screenshots/03_square_selected.png) | ![2D map](screenshots/08_map_2d.png) |
 | ![Past incidents](screenshots/09_past_incidents.png) | ![Evidence](screenshots/06_evidence.png) |
+| ![Method](screenshots/07_method.png) | ![Technical reference](screenshots/10_technical_reference.png) |
 
 ### About the 3D terrain
 

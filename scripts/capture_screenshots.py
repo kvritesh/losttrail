@@ -37,6 +37,7 @@ def click(page, pattern, times=1):
         if not btn.is_enabled():
             return
         btn.click()
+        page.mouse.move(4, 4)   # move away so no tooltip appears in the screenshot
         settle(page, 1000)
 
 
@@ -73,15 +74,18 @@ def main():
             click(page, r"\+30 min")
         shot(page, out / "04_search_result.png", a.width, a.height)
 
-        page.get_by_role("tab", name=re.compile("Evidence")).click()
+        page.get_by_role("tab", name=re.compile("^Evidence$")).click()
         settle(page)
         shot(page, out / "06_evidence.png", a.width, a.height)
-        page.get_by_role("tab", name=re.compile("Past incidents")).click()
+        page.get_by_role("tab", name=re.compile("^Past incidents$")).click()
         settle(page)
         shot(page, out / "09_past_incidents.png", a.width, a.height)
-        page.get_by_role("tab", name=re.compile("Method")).click()
+        page.get_by_role("tab", name=re.compile("^Method$")).click()
         settle(page)
         shot(page, out / "07_method.png", a.width, a.height)
+        page.locator("summary:visible", has_text="Technical reference").first.click()
+        settle(page, 1500)
+        shot(page, out / "10_technical_reference.png", a.width, a.height)
 
         # The 2D map (Settings -> Map view), in a fresh session.
         page = browser.new_page(viewport={"width": a.width, "height": a.height})

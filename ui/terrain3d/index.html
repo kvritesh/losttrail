@@ -82,13 +82,13 @@ try {
 } catch (err) { fail("load", err); throw err; }
 
 // ---------------------------------------------------------------- constants
-const N = 50, SUB = 3, HALF = N / 2, HSCALE = 12.5, BASE_Y = -1.4;
+const N = 50, SUB = 3, HALF = N / 2, HSCALE = 13.5, BASE_Y = -0.45;
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const col = (h) => new THREE.Color(h);
-const PAL = { meadow: col("#8fb16a"), forest: col("#557f4c"), dense: col("#3b6640"), rock: col("#a99a7c"),
-  cap: col("#e7e0cd"), scree: col("#a49478"), riparian: col("#4f7a52"), trail: col("#c9b48a"), cliff: col("#8b8172") };
-const CONIFER = [col("#2f5a3a"), col("#3a6a43"), col("#284d33"), col("#46744b")];
-const BROADLEAF = [col("#5f8b4c"), col("#6e9a55"), col("#557f45"), col("#7aa25b")];
+const PAL = { meadow: col("#a3b37f"), forest: col("#6a8659"), dense: col("#4d6a45"), rock: col("#b8a585"),
+  cap: col("#ece4d0"), scree: col("#ab9d82"), riparian: col("#5c7d58"), trail: col("#cbb994"), cliff: col("#958b7c") };
+const CONIFER = [col("#3d5c40"), col("#476848"), col("#34503a"), col("#52714f")];
+const BROADLEAF = [col("#6b8a56"), col("#78965e"), col("#617f50"), col("#829e64")];
 const U = {
   uHigh: { value: col("#D9552A") }, uMed: { value: col("#F0B648") }, uInk: { value: col("#1D232B") },
   uNavy: { value: col("#1F3A5F") }, uSel: { value: new THREE.Vector4(0, 0, 0, 0) }, uHover: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -113,11 +113,11 @@ renderer.domElement.setAttribute("aria-label", "3D terrain map. Drag to rotate, 
 
 const scene = new THREE.Scene();
 scene.background = null;
-scene.fog = new THREE.FogExp2("#F4F1EA", 0.0042);
-const camera = new THREE.PerspectiveCamera(36, wrap.clientWidth / frameHeight, 0.5, 900);
-const HOME = { pos: new THREE.Vector3(22, 60, 72), target: new THREE.Vector3(0, 0, 3) };
+scene.fog = new THREE.FogExp2("#F2EEE5", 0.0058);
+const camera = new THREE.PerspectiveCamera(30, wrap.clientWidth / frameHeight, 0.5, 900);
+const HOME = { pos: new THREE.Vector3(16, 66, 76), target: new THREE.Vector3(0, 0, 1.5) };
 // pull the default camera back on narrower canvases so the whole terrain stays in frame
-const homePos = () => HOME.pos.clone().sub(HOME.target).multiplyScalar(Math.max(1, 1.36 / camera.aspect)).add(HOME.target);
+const homePos = () => HOME.pos.clone().sub(HOME.target).multiplyScalar(Math.max(1, 1.55 / camera.aspect)).add(HOME.target);
 camera.position.copy(homePos());
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(HOME.target);
@@ -127,10 +127,10 @@ controls.maxPolarAngle = Math.PI / 2.12;
 controls.screenSpacePanning = false;
 controls.listenToKeyEvents(window);
 
-scene.add(new THREE.HemisphereLight("#dceaf4", "#c8b590", 0.6));
+scene.add(new THREE.HemisphereLight("#e2ecf2", "#cdb99a", 0.62));
 scene.add(new THREE.AmbientLight(0xffffff, 0.18));
-const sun = new THREE.DirectionalLight("#fff0d6", 2.1);
-sun.position.set(46, 26, -12);
+const sun = new THREE.DirectionalLight("#ffe7c7", 2.15);
+sun.position.set(42, 22, -16);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 160 });
@@ -200,17 +200,17 @@ material.onBeforeCompile = (shader) => {
         float n = vnoise(vXZ * 0.85) * 0.6 + vnoise(vXZ * 3.3) * 0.4;
         c *= 0.9 + 0.2 * n;
         c *= vAO;
-        float ew = max(fwidth(vElev), 1e-3);
-        float fade = 1.0 - smoothstep(9.0, 22.0, ew);
-        float d50 = abs(fract(vElev / 50.0 - 0.5) - 0.5) * 50.0 / ew;
-        float d200 = abs(fract(vElev / 200.0 - 0.5) - 0.5) * 200.0 / ew;
-        c = mix(c, vec3(0.30, 0.21, 0.12), ((1.0 - smoothstep(0.4, 1.3, d50)) * 0.16 + (1.0 - smoothstep(0.5, 1.6, d200)) * 0.22) * fade);
         float lum = dot(c, vec3(0.299, 0.587, 0.114));
         float aa = max(fwidth(vCum), 1e-4);
         float hi = 1.0 - smoothstep(0.5 - aa, 0.5 + aa, vCum);
         float me = (1.0 - smoothstep(0.8 - aa, 0.8 + aa, vCum)) * (1.0 - hi);
-        c = mix(c, mix(c, uHigh * (0.45 + 1.35 * lum), 0.82), hi);
-        c = mix(c, mix(c, uMed * (0.55 + 1.15 * lum), 0.62), me);
+        c = mix(c, mix(c, uHigh * (0.42 + 1.45 * lum), 0.70), hi);
+        c = mix(c, mix(c, uMed * (0.5 + 1.25 * lum), 0.52), me);
+        float ew = max(fwidth(vElev), 1e-3);
+        float fade = 1.0 - smoothstep(9.0, 22.0, ew);
+        float d50 = abs(fract(vElev / 50.0 - 0.5) - 0.5) * 50.0 / ew;
+        float d200 = abs(fract(vElev / 200.0 - 0.5) - 0.5) * 200.0 / ew;
+        c = mix(c, vec3(0.30, 0.21, 0.12), ((1.0 - smoothstep(0.4, 1.3, d50)) * 0.15 + (1.0 - smoothstep(0.5, 1.6, d200)) * 0.22) * fade);
         float d5 = abs(vCum - 0.5), d8 = abs(vCum - 0.8);
         c = mix(c, vec3(1.0, 0.97, 0.9), (1.0 - smoothstep(aa, 4.0 * aa, d5)) * 0.35);
         c = mix(c, uInk, (1.0 - smoothstep(0.0, 1.3 * aa, d5)) * 0.75 + (1.0 - smoothstep(0.0, 1.1 * aa, d8)) * 0.35);
@@ -302,7 +302,7 @@ function buildTerrain(a) {
   for (const p of a.trails || []) staticGroup.add(ribbon(p, 0.24, 0.06, path));
 
   const sideCols = [], sidePos = [], sideIdx = [];
-  const topC = col("#8d6e4f"), botC = col("#4e3a2b");
+  const topC = col("#cdbfa3"), botC = col("#EFEADF");
   const edges = [(t) => [t, -HALF], (t) => [HALF, t], (t) => [-t, HALF], (t) => [-HALF, -t]];
   for (const f of edges) {
     const base = sidePos.length / 3;
@@ -315,18 +315,18 @@ function buildTerrain(a) {
   sg.setAttribute("position", new THREE.Float32BufferAttribute(sidePos, 3));
   sg.setAttribute("color", new THREE.Float32BufferAttribute(sideCols, 3));
   sg.setIndex(sideIdx); sg.computeVertexNormals();
-  staticGroup.add(new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide })));
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(N + 0.6, 0.8, N + 0.6), new THREE.MeshStandardMaterial({ color: "#46342a", roughness: 1 }));
-  slab.position.y = BASE_Y - 0.4; staticGroup.add(slab);
+  staticGroup.add(new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(N + 1.2, 0.3, N + 1.2), new THREE.MeshStandardMaterial({ color: "#e4dccb", roughness: 1 }));
+  slab.position.y = BASE_Y - 0.15; slab.receiveShadow = true; staticGroup.add(slab);
   {
     const cv = document.createElement("canvas"); cv.width = cv.height = 256; const ctx = cv.getContext("2d");
     const g = ctx.createRadialGradient(128, 128, 40, 128, 128, 128);
-    g.addColorStop(0, "rgba(40,30,20,0.32)"); g.addColorStop(1, "rgba(40,30,20,0)");
+    g.addColorStop(0, "rgba(60,48,32,0.20)"); g.addColorStop(1, "rgba(60,48,32,0)");
     ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
     const tex = new THREE.CanvasTexture(cv);
     const sh = new THREE.Mesh(new THREE.PlaneGeometry(N * 1.9, N * 1.9),
       new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
-    sh.rotation.x = -Math.PI / 2; sh.position.y = BASE_Y - 0.82; staticGroup.add(sh);
+    sh.rotation.x = -Math.PI / 2; sh.position.y = BASE_Y - 0.32; staticGroup.add(sh);
   }
 
   const trng = mulberry32((a.terrain_sig * 7 + 13) % 2147483647 || 11);
@@ -357,9 +357,9 @@ function buildTerrain(a) {
   }
 
   for (let k = 0; k < 10; k++) {
-    const L = labelSprite(String.fromCharCode(65 + k), { size: 1.6, bg: null, color: "#3E4650" });
+    const L = labelSprite(String.fromCharCode(65 + k), { size: 1.25, bg: null, color: "#6B7480", weight: 500 });
     L.position.set(k * 5 - HALF + 2.5, heightAt(k * 5 - HALF + 2.5, -HALF + 0.5) + 1.6, -HALF - 1.6); staticGroup.add(L);
-    const R = labelSprite(String(k + 1), { size: 1.6, bg: null, color: "#3E4650" });
+    const R = labelSprite(String(k + 1), { size: 1.25, bg: null, color: "#6B7480", weight: 500 });
     R.position.set(-HALF - 1.6, heightAt(-HALF + 0.5, k * 5 - HALF + 2.5) + 1.6, k * 5 - HALF + 2.5); staticGroup.add(R);
   }
   renderer.shadowMap.needsUpdate = true;
@@ -404,8 +404,10 @@ function update(a) {
   if (markers) { scene.remove(markers); dispose(markers); }
   markers = new THREE.Group(); scene.add(markers);
   const [lx, lz] = centerOf(a.lkp);
-  const lk = pin(lx, lz, "#1D232B"); markers.add(lk.g);
-  const ll = labelSprite("Last seen", { size: 1.6 }); ll.position.set(lx, lk.top + 1.2, lz); markers.add(ll);
+  const lk = pin(lx, lz, "#1D232B", 2.8); markers.add(lk.g);
+  const gr = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.07, 8, 36), new THREE.MeshBasicMaterial({ color: "#1D232B" }));
+  gr.rotation.x = Math.PI / 2; gr.position.set(lx, heightAt(lx, lz) + 0.08, lz); markers.add(gr);
+  const ll = labelSprite("Last seen", { size: 1.35 }); ll.position.set(lx, lk.top + 1.0, lz); markers.add(ll);
   (a.teams || []).forEach(([r, c], i) => {
     const [x, z] = centerOf([r, c]), t = a.targets?.[i];
     if (t) {
@@ -413,10 +415,11 @@ function update(a) {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.1, 8, 28), new THREE.MeshBasicMaterial({ color: "#1F3A5F", depthTest: false }));
       ring.rotation.x = Math.PI / 2; ring.position.set(tx, heightAt(tx, tz) + 0.4, tz); ring.renderOrder = 6; markers.add(ring);
     }
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.58, 18, 12), new THREE.MeshStandardMaterial({ color: "#1F3A5F", roughness: 0.4 }));
-    ball.position.set(x, heightAt(x, z) + 0.7, z); markers.add(ball);
-    const nlab = labelSprite(String(i + 1), { size: 1.3, bg: "rgba(31,58,95,0.96)", color: "#ffffff" });
-    nlab.position.set(x, heightAt(x, z) + 2.2, z); markers.add(nlab);
+    const gy = heightAt(x, z);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.3, 6), new THREE.MeshStandardMaterial({ color: "#1F3A5F" }));
+    stem.position.set(x, gy + 0.65, z); markers.add(stem);
+    const nlab = labelSprite(String(i + 1), { size: 1.15, bg: "rgba(31,58,95,0.96)", color: "#ffffff" });
+    nlab.position.set(x, gy + 1.75, z); markers.add(nlab);
   });
   if (s && a.seg) {
     const sx = s[1] * 5 - HALF + 2.5, sz = s[0] * 5 - HALF + 2.5;

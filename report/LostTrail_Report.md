@@ -535,7 +535,10 @@ evidence is visible. Hovering shows a 500 m square's exact probability; clicking
 panel shows the square's probability, distance and bearing from the last-seen point, search coverage and change
 since the start. The view renders on demand and computes shadows once per scenario, and the application falls back
 automatically to a 2D map of the same belief (500 m squares, §4.11) when WebGL or the 3D library is unavailable.
-Beside the map, a short briefing gives one sentence on where the person most likely is, each team's assignment and
+The *Evidence* and *Method* tabs open with a short plain-language summary; the complete technical material
+(confidence intervals, ablation, sensitivity, the historical-records study, equations, interactive examples and
+assumptions) is kept in a collapsed *Technical reference* on each tab. Beside the map, a compact panel ordered as
+Situation, Search progress, Recommendation, Teams and Selected square gives one sentence on where the person most likely is, each team's assignment and
 walking time, and what changed after each advance. Users set three things (who is missing, how many teams, the
 last-seen square) and have three actions (start/pause, +30 minutes, restart). Advanced options sit in a Settings
 panel; *Evidence* presents the experiments in plain language with confidence intervals; *Past incidents* summarises
@@ -621,6 +624,10 @@ probability; amber: the next 30 %), the last-seen point, teams with their first 
 ![Past incidents](../screenshots/09_past_incidents.png)
 
 <p class="caption">A9. Past incidents: real NYS Forest Ranger missions (open data), shown as context only.</p>
+
+![Technical reference](../screenshots/10_technical_reference.png)
+
+<p class="caption">A10. Method tab with the Technical reference opened (equations and interactive examples).</p>
 
 ## 13. Appendix B — How to Run
 

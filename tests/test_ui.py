@@ -119,6 +119,9 @@ def test_components_render(sim):
                  ui.technical_details(sim), ui.legend("priority"), ui.legend("detailed")):
         assert isinstance(html, str) and html.startswith("<") and "\n    " not in html
     assert "red squares" in ui.headline(sim)
+    rec = ui.recommendation(sim)
+    assert "Team" in rec and "min walk" in rec          # taken from the agent's current assignments
+    assert "last seen" in ui.mission_line("hiker", 3, "E6") and "note" not in ui.assignments(sim, note=False)
 
 
 def test_search_map_labels_match_belief(sim):

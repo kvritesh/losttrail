@@ -122,6 +122,10 @@ O(E log V) with V = 2,500 and E ≈ 18,000. An episode takes about 1 second.
 5. **Evidence**: the bars that are all clear of zero, the ablation, and "can past incidents help?".
 6. **Method**: move the Bayes slider.
 
+**Where are the equations and the full results in the app?** Evidence and Method each end with a collapsed
+*Technical reference*: benchmark with confidence intervals, ablation, sensitivity, the historical-records study,
+the Bayes and utility calculators, the model equations and the assumptions.
+
 ## Questions on the new features
 
 **Is the 3D terrain the same terrain the agent searches?** Yes. It is LostTrail's own elevation grid. Only the

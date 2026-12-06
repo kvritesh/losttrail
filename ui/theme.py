@@ -15,12 +15,20 @@ MONO = "'IBM Plex Mono', Consolas, monospace"
 
 CSS = f"""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap');
 html, body, [class*="css"], .stMarkdown, button, input, select, textarea, label {{ font-family: {FONT}; }}
 .stApp, [data-testid="stAppViewContainer"] {{ background: {C['paper']}; color: {C['ink']}; }}
 [data-testid="stHeader"] {{ background: transparent; height: 0; }}
 [data-testid="stToolbar"], .stAppDeployButton, #MainMenu, footer, [data-testid="stSidebarCollapsedControl"] {{ display: none !important; }}
-.block-container {{ padding: 1rem 2.2rem 2rem; max-width: 1640px; }}
+.block-container {{ padding: .7rem 2rem 1.6rem; max-width: 100%; }}
+/* one slim header bar: wordmark inside the top navigation, Settings pinned to its right end */
+[data-baseweb="tab-list"]::before {{ content: none; font-family: 'Source Serif 4', Georgia, serif;
+    font-weight: 700; font-size: 1.42rem; letter-spacing: -0.01em; color: {C['ink']}; margin-right: 30px; align-self: center; }}
+[data-baseweb="tab-list"] {{ padding-right: 0; }}
+[data-testid="stExpander"] [data-baseweb="tab-list"]::before {{ content: none; }}
+[data-testid="stExpander"] [data-baseweb="tab-list"] {{ padding-right: 0; }}
+.st-key-settingsbox {{ position: absolute; top: .75rem; right: 2rem; width: auto !important; z-index: 30; }}
+.st-key-settingsbox button {{ min-height: 34px; padding: 2px 12px; }}
 p, li, label, .stMarkdown {{ color: {C['ink']}; }}
 h1, h2, h3, h4 {{ color: {C['ink']}; letter-spacing: -0.01em; }}
 [data-testid="stWidgetLabel"] p {{ color: {C['muted']}; font-size: .8rem; font-weight: 600; }}
@@ -47,13 +55,14 @@ div[data-baseweb="select"] > div, [data-testid="stNumberInputContainer"] {{ back
 
 /* ---- LostTrail ---- */
 .lt-top {{ display: flex; align-items: baseline; gap: 14px; }}
-.lt-word {{ font-size: 1.35rem; font-weight: 700; color: {C['ink']}; letter-spacing: -0.02em; }}
+.lt-word {{ font-family: 'Source Serif 4', Georgia, serif; font-size: 1.5rem; font-weight: 700; color: {C['ink']};
+    letter-spacing: -0.01em; }}
 .lt-word span {{ color: {C['high']}; }}
 .lt-desc {{ font-size: .86rem; color: {C['muted']}; }}
-.lt-h {{ font-size: .72rem; letter-spacing: .09em; text-transform: uppercase; color: {C['faint']};
-    font-weight: 700; margin: 18px 0 6px; }}
+.lt-h {{ font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; color: {C['faint']};
+    font-weight: 700; margin: 14px 0 5px; padding-top: 10px; border-top: 1px solid {C['line']}; }}
 .lt-panel hr, .lt-rule {{ border: none; border-top: 1px solid {C['line']}; margin: 14px 0; }}
-.lt-headline {{ font-size: 1.12rem; line-height: 1.45; color: {C['ink']}; }}
+.lt-headline {{ font-size: 1.02rem; line-height: 1.45; color: {C['ink']}; margin-top: 8px; }}
 .lt-headline b {{ font-weight: 700; }}
 .lt-sub {{ font-size: .88rem; color: {C['muted']}; line-height: 1.5; margin-top: 4px; }}
 .lt-clock {{ display: flex; justify-content: space-between; font-size: .86rem; color: {C['muted']}; }}
@@ -91,8 +100,12 @@ div[data-baseweb="select"] > div, [data-testid="stNumberInputContainer"] {{ back
     border-top: 1px solid {C['line']}; border-bottom: 1px solid {C['line']}; padding: 10px 0; }}
 .lt-mini .n {{ font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; color: {C['ink']}; }}
 .lt-mini .l {{ font-size: .76rem; color: {C['muted']}; line-height: 1.35; }}
+.lt-mission {{ font-size: .98rem; color: {C['ink']}; }}
+.lt-rec {{ font-size: .92rem; line-height: 1.5; color: {C['ink']}; border-left: 3px solid {C['navy']};
+    padding: 2px 0 2px 11px; margin: 2px 0 12px; }}
 .lt-section {{ margin: 22px 0 8px; }}
-.lt-section .t {{ font-size: 1.2rem; font-weight: 700; color: {C['ink']}; }}
+.lt-section .t {{ font-family: 'Source Serif 4', Georgia, serif; font-size: 1.5rem; font-weight: 700;
+    color: {C['ink']}; letter-spacing: -0.01em; }}
 .lt-section .d {{ font-size: .92rem; color: {C['muted']}; margin-top: 4px; max-width: 960px; line-height: 1.55; }}
 .lt-figure {{ display: flex; gap: 28px; flex-wrap: wrap; margin: 6px 0 4px; }}
 .lt-figure div {{ min-width: 150px; }}
