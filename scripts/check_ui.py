@@ -3,8 +3,9 @@
     streamlit run app.py --server.port 8517      # in another terminal
     python scripts/check_ui.py
 
-Checks every Search action in the 3D component, page navigation, the automatic 2D fallback when the 3D library
-cannot load, the manual 2D views, several laptop window sizes and browser console errors. Exit code 1 if any fail.
+Checks every Search action in the 3D component, page navigation, the manual 2D views, that settings keep their
+values across page changes, the automatic 2D fallback when the 3D library cannot load, several laptop window sizes
+and browser console errors. Exit code 1 if any fail.
 """
 import sys
 
@@ -106,6 +107,36 @@ def search_component(browser):
     page.close()
 
 
+def settings_persist(browser):
+    """Settings must keep their values across page changes, including before the Settings panel was ever opened."""
+    page = browser.new_page(viewport={"width": 1600, "height": 1000})
+    page.goto(URL)
+    settle(page, 12000)
+    bar = page.locator(".st-key-topbar")
+
+    def go(label):
+        bar.get_by_text(label, exact=True).click(); settle(page, 2500)
+
+    def open_settings():
+        bar.get_by_role("button", name="Settings").click(); page.wait_for_timeout(1500)
+        slider = page.locator("[data-testid=stPopoverBody] [data-testid=stSlider]").filter(has_text="Search time")
+        return slider, slider.locator("[data-testid=stSliderThumbValue]").inner_text(), \
+            page.get_by_role("spinbutton", name="Scenario").input_value()
+
+    def close_settings():
+        page.keyboard.press("Escape"); page.mouse.click(5, 600); page.wait_for_timeout(800)
+
+    go("Evidence"); go("Search")
+    slider, hours, seed = open_settings()
+    check("Settings keep their defaults after a page change", (hours, seed) == ("8", "18"), f"hours={hours}, scenario={seed}")
+    slider.get_by_role("slider").focus(); page.keyboard.press("ArrowRight"); settle(page, 3000)
+    close_settings(); go("Method"); go("Search")
+    _, hours, seed = open_settings()
+    check("A changed setting survives page changes", (hours, seed) == ("9", "18"), f"hours={hours}, scenario={seed}")
+    close_settings()
+    page.close()
+
+
 def fallback(browser):
     ctx = browser.new_context(viewport={"width": 1440, "height": 900})
     page = ctx.new_page()
@@ -124,6 +155,7 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="msedge")
         search_component(browser)
+        settings_persist(browser)
         fallback(browser)
         browser.close()
     print(f"\n{sum(results)}/{len(results)} checks passed")

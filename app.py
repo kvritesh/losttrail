@@ -35,6 +35,11 @@ for k, v in {"seed": 18, "profile": "hiker", "teams": 3, "hours": 8, "strategy":
              "reveal": False, "map_style": "3d", "hist_mode": "off", "hist_w": 0.3, "lkp_override": None,
              "playing": False, "snap": None}.items():
     ss.setdefault(k, v)
+# Re-assert the values of widgets that live in popovers (Settings, 2D "Edit") on every full run. Otherwise, after a
+# full rerun such as a page change, a popover that has not been opened yet mounts its widgets from their built-in
+# defaults (e.g. 2 h, scenario 0) and sends those back, silently changing the mission.
+for k in ("map_style", "hist_mode", "hist_w", "hours", "strategy", "mismatch", "seed", "reveal", "profile", "teams"):
+    ss[k] = ss[k]
 
 
 def html(s):

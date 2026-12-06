@@ -82,7 +82,7 @@ pip install -r requirements.txt
 | Recompute statistics and figures | `python -m experiments.analyse` |
 | Rebuild the PDF report | `python scripts/build_report.py` |
 | Recapture screenshots (dashboard on port 8517) | `python scripts/capture_screenshots.py` |
-| Scripted browser checks: every Search action, 2D fallback, window sizes, console errors (dashboard on port 8517) | `python scripts/check_ui.py` |
+| Scripted browser checks: every Search action, settings persistence, 2D fallback, window sizes, console errors (dashboard on port 8517) | `python scripts/check_ui.py` |
 
 Pre-computed results are included in `results/`, so the Evidence page works straight after cloning. The 3D view
 loads three.js from the jsDelivr CDN, so it needs internet access; without it the app shows the 2D map.

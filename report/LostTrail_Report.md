@@ -563,9 +563,9 @@ person and LKP; detection bounds; strict information hiding; deterministic simul
 ablation variant; valid moves and time budget; correct utility ranking; map squares (exact sums, containment classes, grid references); the historical prior (density normalisation, shrinkage weight, pooling and skipping of bad records, haversine distances, labelling of the synthetic demo set); and the interface helpers (formatting, map labels matching the belief, "what changed" summaries, and figures built from the saved results); the data sent to the 3D view (that it carries the model's real elevation, containment field, searched cells and markers); and the briefing panel's state (that its probability areas, search coverage, next action and selected square are taken from the model) and the presence of every Search action in the component.
 
 The interface was also checked with scripted browser tests (`scripts/check_ui.py`, Playwright with Microsoft Edge,
-27 checks): every Search action, navigation between pages, the manual 2D views, the automatic 2D fallback with the
-3D library blocked, window sizes from 1280 × 720 to 1920 × 1080 (the mission controls must stay fully visible) and
-the absence of browser console errors.
+29 checks): every Search action, navigation between pages, the manual 2D views, settings keeping their values across
+page changes, the automatic 2D fallback with the 3D library blocked, window sizes from 1280 × 720 to 1920 × 1080
+(the mission controls must stay fully visible) and the absence of browser console errors.
 
 ## 10. Conclusion and Future Work
 

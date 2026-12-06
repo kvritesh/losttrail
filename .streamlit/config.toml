@@ -4,7 +4,8 @@ primaryColor = "#1F3A5F"
 backgroundColor = "#F4F1EA"
 secondaryBackgroundColor = "#EBE6DB"
 textColor = "#1D232B"
-font = "sans serif"
+# IBM Plex Sans for all Streamlit text (the same family as ui/theme.py); falls back to the default sans serif
+font = "IBM Plex Sans:https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap, sans-serif"
 
 [client]
 toolbarMode = "viewer"

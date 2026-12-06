@@ -16,7 +16,7 @@ expanding-square search and 11.7 % for a lawnmower sweep; both differences have 
 | Model mismatch (B) | 34.0 % vs 19.7 % vs 9.3 % |
 | 1 → 4 teams | Bayesian 20 % → 48 %; expanding square 17 % → 26 % |
 | Ablation | no travel cost −11.0 pp (significant); prob-only shortlist −4.3 pp (significant); prior / detection model / coordination variant: no significant change |
-| Tests | 58 passing (plus 27 scripted browser checks) |
+| Tests | 58 passing (plus 29 scripted browser checks) |
 
 ## Equations to write on the board
 | | |
@@ -170,8 +170,9 @@ with a notice; the 2D view has the same inputs, actions and information. This wa
 library's CDN in the browser.
 
 **How did you test the interface?** 58 pytest tests (including the panel state and the presence of every Search
-action), plus `scripts/check_ui.py`: 27 scripted browser checks of every Search action, navigation, the 2D views,
-the automatic fallback, window sizes from 1280 × 720 to 1920 × 1080 and browser console errors.
+action), plus `scripts/check_ui.py`: 29 scripted browser checks of every Search action, navigation, the 2D views,
+settings keeping their values across page changes, the automatic fallback, window sizes from 1280 × 720 to
+1920 × 1080 and browser console errors.
 
 
 **Why squares and not the raw heatmap?** People plan searches in segments. Each square's value is the exact sum of
