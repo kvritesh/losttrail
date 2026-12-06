@@ -16,7 +16,7 @@ expanding-square search and 11.7 % for a lawnmower sweep; both differences have 
 | Model mismatch (B) | 34.0 % vs 19.7 % vs 9.3 % |
 | 1 → 4 teams | Bayesian 20 % → 48 %; expanding square 17 % → 26 % |
 | Ablation | no travel cost −11.0 pp (significant); prob-only shortlist −4.3 pp (significant); prior / detection model / coordination variant: no significant change |
-| Tests | 54 passing |
+| Tests | 56 passing |
 
 ## Equations to write on the board
 | | |
@@ -132,6 +132,12 @@ would have changed the terrain and every experimental result.
 **How is the overlay on the mountains computed?** From the containment field of the current belief, at 100 m cell
 resolution: each cell's value is the total probability of all cells at least as likely. Below 0.5 is red, below 0.8
 is amber. It is evaluated per pixel in the shader and mixed in before lighting, so the slopes stay readable.
+
+**Why no weather?** The map is synthetic. Live weather would be attached to a place that does not exist, and
+simulated weather would add fiction that changes nothing in the model.
+
+**What is the Past incidents tab?** Real NYS Forest Ranger missions (6,779, 2012–2025, open data), shown as
+context: 28 % of people were found outside the planned search area. The agent does not use them.
 
 **Why does it stay fast?** It renders only when the camera moves or the data changes, shadows are computed once per
 scenario, and trees are instanced.

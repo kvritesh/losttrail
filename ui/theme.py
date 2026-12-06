@@ -87,6 +87,10 @@ div[data-baseweb="select"] > div, [data-testid="stNumberInputContainer"] {{ back
     margin: 2px 0 6px; }}
 .lt-kind .d {{ font-size: .86rem; color: {C['muted']}; line-height: 1.5; }}
 @media (max-width: 1100px) {{ .lt-kinds {{ grid-template-columns: 1fr; }} }}
+.lt-mini {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 12px 0 14px;
+    border-top: 1px solid {C['line']}; border-bottom: 1px solid {C['line']}; padding: 10px 0; }}
+.lt-mini .n {{ font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; color: {C['ink']}; }}
+.lt-mini .l {{ font-size: .76rem; color: {C['muted']}; line-height: 1.35; }}
 .lt-section {{ margin: 22px 0 8px; }}
 .lt-section .t {{ font-size: 1.2rem; font-weight: 700; color: {C['ink']}; }}
 .lt-section .d {{ font-size: .92rem; color: {C['muted']}; margin-top: 4px; max-width: 960px; line-height: 1.55; }}

@@ -75,7 +75,7 @@ pip install -r requirements.txt
 | Task | Command |
 |---|---|
 | Launch the dashboard (http://localhost:8501) | `streamlit run app.py` |
-| Run the 54 tests | `python -m pytest -q` |
+| Run the 56 tests | `python -m pytest -q` |
 | Re-run all experiments (~9 min with 24 processes) | `python -m experiments.run_experiments` |
 | Only one suite | `python -m experiments.run_experiments --suite main` (`ablation`, `sensitivity`, `history`, `dev`) |
 | Calibration of the starting map | `python -m experiments.calibration` |
@@ -92,13 +92,15 @@ The report and screenshot scripts additionally need `pip install markdown playwr
 LostTrail opens on a single screen: a terrain map and a short briefing. Everything technical is one click away,
 not in the way.
 
-* **The 3D terrain map** shows the mountains, valleys, forests, rivers and trails the teams actually search —
-  LostTrail's own 50 × 50 elevation grid, drawn with a visual-only height exaggeration. The probability is painted
-  onto the surface from the model's belief for every 100 m cell: **red** is the smallest area holding 50 % of the
-  probability, **amber** the next 30 %, and everything else keeps its natural colours; thin dark lines mark the 50 %
-  and 80 % boundaries. Searched ground turns grey-blue, teams are numbered markers with dotted routes to their
-  targets. Drag to rotate, right-drag or arrow keys to pan, scroll to zoom; hover shows a square's exact chance and
-  a click opens its details. A faint 500 m grid with references A–J / 1–10 keeps radio-style references usable.
+* **The 3D terrain map** shows the mountains, valleys, forests, streams and trails the teams actually search —
+  LostTrail's own 50 × 50 elevation grid, rendered like a relief model: contour lines every 50 m from the real
+  elevation, ambient occlusion in the valleys, thousands of small instanced trees, rock outcrops on cliffs, and
+  streams and trails drawn as smooth lines along their real courses. The probability is stained onto the surface
+  from the model's belief for every 100 m cell — **red** is the smallest area holding 50 % of the probability,
+  **amber** the next 30 %, everything else keeps its natural colours — with a crisp 50 % boundary. Searched ground
+  is hatched, as on a printed search map. Each new search result **animates** the belief from its old to its new
+  state, so you can watch evidence drain probability from where teams have looked. A compass rotates with the
+  view; hover shows a square's exact chance, a click opens its details and labels the square in the scene.
 * **The 2D map** (Settings → Map view) shows the same belief as 500 m squares, each labelled with the exact sum of
   the belief inside it. It also works offline and on computers without 3D graphics; the app switches to it
   automatically if the 3D view cannot start.
@@ -111,13 +113,16 @@ not in the way.
 * **Settings** (top right) holds everything else: detailed 100 m probability view, historical incident records,
   search time, planning method (LostTrail vs fixed patterns), model mismatch, scenario number and a demo-only
   "show the person's true location".
+* **Past incidents** summarises 6,779 real search-and-rescue missions from New York State's open data (2012–2025):
+  missions per year, how often people were found outside the planned search area (28 %), and by activity. It is
+  context for planners — the agent does not use these records — with source, retrieval date and limitations shown.
 * **Evidence** shows whether it works (held-out experiments, ablation, sensitivity, historical-records study, and a
   side-by-side run on the current scenario). **Method** explains the reasoning with two interactive examples.
 
 | | |
 |---|---|
 | ![Selected square](screenshots/03_square_selected.png) | ![2D map](screenshots/08_map_2d.png) |
-| ![Settings with historical records](screenshots/05_settings_history.png) | ![Evidence](screenshots/06_evidence.png) |
+| ![Past incidents](screenshots/09_past_incidents.png) | ![Evidence](screenshots/06_evidence.png) |
 
 ### About the 3D terrain
 
@@ -126,6 +131,13 @@ an elevation-and-slope colour palette, a low raking sun with shadows, light fog,
 but the geometry is **not** DisasterReady's generator: it is exactly the terrain LostTrail's agent searches, so what
 you see is what the model uses. Rendering is on demand (only when the camera moves or the data changes), shadows
 are computed once per scenario and trees are instanced, so it runs smoothly on an ordinary laptop.
+
+### Why there is no weather panel
+
+The terrain is synthetic, so live weather would have to be attached to a place that does not exist — that would be
+presenting invented conditions as data. A "simulated weather" panel would add fiction without changing what the
+model computes. Weather would become meaningful only with a real-terrain version, where it could change detection
+probabilities (visibility) and walking speeds; that is listed as future work.
 
 ## Historical incident records
 
@@ -157,11 +169,12 @@ losttrail/        config, terrain, pathfinding (A*, Dijkstra), belief (prior, Ba
                   regions (500 m squares, priority classes), history (historical-records prior)
 experiments/      run_experiments.py (parallel paired suites), analyse.py (statistics, bootstrap CIs, figures)
 results/          raw per-episode CSVs (incl. dev tuning runs), summary.json/.md, run_meta.json, figures/
-tests/            54 pytest tests (agent, statistics, segments, historical prior, UI helpers)
+tests/            56 pytest tests (agent, statistics, segments, historical prior, UI helpers)
 app.py            Streamlit console (tabs and layout)
 ui/               theme tokens + CSS, plain-language components, 2D map and evidence figures,
                   terrain3d/ (Three.js 3D terrain component, no build step) and terrain_view.py (its data)
 data/incidents/   import template and the synthetic demonstration records
+data/public/      snapshot of the NYS DEC search-and-rescue open dataset + SOURCE.md (provenance, limitations)
 scripts/          screenshot capture, PDF report builder
 report/           LostTrail_Report.pdf and its Markdown source
 docs/             viva_notes.md, historical_data.md

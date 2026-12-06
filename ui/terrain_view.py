@@ -18,6 +18,36 @@ from .figures import searched_mask
 _component = components.declare_component("losttrail_terrain3d", path=str(Path(__file__).parent / "terrain3d"))
 
 
+def trace_paths(mask):
+    """Order the cells of a river or trail mask into connected polylines (8-neighbour chains) for smooth drawing.
+    Branches start a new polyline that begins at the cell it branches from, so drawn lines stay connected."""
+    cells = {(int(r), int(c)) for r, c in np.argwhere(mask)}
+    unvisited = set(cells)
+
+    def nbrs(p, pool):
+        return [(p[0] + dr, p[1] + dc) for dr in (-1, 0, 1) for dc in (-1, 0, 1)
+                if (dr or dc) and (p[0] + dr, p[1] + dc) in pool]
+
+    paths = []
+    while unvisited:
+        start = min(unvisited, key=lambda p: (len(nbrs(p, unvisited)), p))
+        path, cur = [start], start
+        unvisited.discard(start)
+        joined = [q for q in nbrs(start, cells) if q not in unvisited and q != start]
+        if joined:
+            path.insert(0, joined[0])
+        while True:
+            cand = sorted(nbrs(cur, unvisited), key=lambda q: (abs(q[0] - cur[0]) + abs(q[1] - cur[1]), q))
+            if not cand:
+                break
+            cur = cand[0]
+            path.append(cur)
+            unvisited.discard(cur)
+        if len(path) >= 2:
+            paths.append([list(p) for p in path])
+    return paths
+
+
 def terrain_args(sim, selected=None, reveal=False, height=700):
     t, sc = sim.scenario.terrain, sim.scenario
     p = sim.agent.belief.p
@@ -32,6 +62,7 @@ def terrain_args(sim, selected=None, reveal=False, height=700):
         "elev": np.round(t.elevation, 1).tolist(), "slope": np.round(t.slope_deg, 1).tolist(),
         "veg": t.veg.astype(int).tolist(), "river": t.river.astype(int).tolist(),
         "trail": t.trail.astype(int).tolist(), "passable": t.passable.astype(int).tolist(),
+        "rivers": trace_paths(t.river), "trails": trace_paths(t.trail),
         "cum": np.round(containment_map(p), 4).tolist(), "srch": searched.astype(int).tolist(),
         "seg": {"p": np.round(seg_p, 5).tolist(),
                 "srch": np.round(segment_probs(searched.astype(float)) / SEG ** 2, 3).tolist(),

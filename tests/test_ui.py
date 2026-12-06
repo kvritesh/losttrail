@@ -211,3 +211,26 @@ def test_terrain_component_files_present():
     html = (ROOT / "ui" / "terrain3d" / "index.html").read_text(encoding="utf-8")
     for needed in ("streamlit:componentReady", "streamlit:setComponentValue", "aCum", "OrbitControls", "error"):
         assert needed in html
+
+
+# ---------- public records (context only) ----------
+
+def test_public_records_summary_is_consistent():
+    from losttrail.public_records import load, summarise
+    s = summarise(load())
+    assert s["n"] == 6779 and s["first"] == "2012-01-02" and s["last"] == "2025-12-28"
+    assert s["outside"] == 1926 and abs(s["outside_share"] - 1926 / 6779) < 1e-9
+    assert sum(s["per_year"].values()) == s["n"]
+    assert abs(s["same_day"] + s["next_day"] + s["longer"] - 1) < 1e-9
+    figs.records_year_chart(s)
+    figs.records_activity_chart(s)
+
+
+def test_trace_paths_cover_rivers_and_trails():
+    from ui.terrain_view import trace_paths
+    t = make_scenario(18, "hiker").terrain
+    for mask in (t.river, t.trail):
+        paths = trace_paths(mask)
+        covered = {tuple(c) for p in paths for c in p}
+        assert covered >= {tuple(x) for x in np.argwhere(mask).tolist()}
+        assert all(max(abs(a[0] - b[0]), abs(a[1] - b[1])) == 1 for p in paths for a, b in zip(p, p[1:]))

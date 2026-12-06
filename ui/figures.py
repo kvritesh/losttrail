@@ -250,3 +250,28 @@ def sensitivity_chart(sens, height=300):
     for a in fig.layout.annotations:
         a.font = dict(size=12, color=C["ink"])
     return fig
+
+
+# ------------------------------------------------------------------ public records (context only)
+
+def records_year_chart(summ, height=250):
+    years = list(summ["per_year"])
+    fig = go.Figure(go.Bar(x=years, y=list(summ["per_year"].values()), marker_color=C["navy"],
+                           hovertemplate="%{x}: %{y} missions<extra></extra>"))
+    base_layout(fig, height, legend=False, margin=dict(l=8, r=8, t=10, b=8))
+    fig.update_xaxes(dtick=1, tickangle=0)
+    fig.update_yaxes(title_text="missions per year")
+    return fig
+
+
+def records_activity_chart(summ, height=250):
+    acts = list(summ["activities"])[::-1]
+    vals = [summ["activities"][a]["outside"] * 100 for a in acts]
+    ns = [summ["activities"][a]["n"] for a in acts]
+    fig = go.Figure(go.Bar(x=vals, y=acts, orientation="h", marker_color=C["high"], customdata=ns,
+                           text=[f"{v:.0f} %" for v in vals], textposition="outside",
+                           hovertemplate="%{y}: %{x:.0f} % found outside the planned area (n = %{customdata})<extra></extra>"))
+    base_layout(fig, height, legend=False, margin=dict(l=8, r=30, t=10, b=8))
+    fig.update_xaxes(title_text="found outside the planned search area (%)", range=[0, max(vals) * 1.25])
+    fig.update_yaxes(tickfont=dict(size=12, color=C["ink"]))
+    return fig

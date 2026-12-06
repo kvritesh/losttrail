@@ -2,28 +2,38 @@
 <!--
   LostTrail 3D terrain view — a Streamlit custom component written in plain JavaScript (no build step).
   Rendering techniques adapted from the author's DisasterReady project (visual-only vertical exaggeration and
-  contrast stretch, elevation/slope palette, raking sun with shadows, sky dome + fog, diorama base, low-poly
-  trees). The terrain is LostTrail's own 50 x 50 elevation grid; the probability overlay is computed per pixel
-  from the containment field of the real Bayesian belief sent by Python on every rerun.
+  contrast stretch, elevation/slope palette, raking sun with shadows, fog, diorama base, low-poly vegetation),
+  extended with cartographic conventions: contour lines from the real elevation, ambient occlusion, hatching for
+  searched ground and a rotating compass. The terrain is LostTrail's own 50 x 50 elevation grid; the probability
+  overlay is computed per pixel from the containment field of the real Bayesian belief sent by Python.
 -->
 <html><head><meta charset="utf-8">
 <style>
   html, body { margin: 0; height: 100%; background: #F4F1EA; overflow: hidden;
-    font-family: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif; }
+    font-family: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif; color: #1D232B; }
   #wrap { position: relative; width: 100%; height: 100%; }
   canvas { display: block; outline: none; touch-action: none; }
   #tip { position: absolute; pointer-events: none; background: #fff; border: 1px solid #CFC8BA; border-radius: 6px;
-    padding: 6px 9px; font-size: 12px; line-height: 1.45; color: #1D232B; box-shadow: 0 2px 10px rgba(0,0,0,.10);
+    padding: 7px 10px; font-size: 12px; line-height: 1.5; box-shadow: 0 4px 14px rgba(29,35,43,.12);
     display: none; white-space: nowrap; }
-  #ctrl { position: absolute; right: 10px; top: 10px; display: flex; gap: 6px; }
+  #tip b { font-weight: 600; }
+  .pill { position: absolute; background: rgba(255,255,255,.90); border: 1px solid #E2DDD2; border-radius: 8px; }
+  #ctrl { position: absolute; right: 12px; top: 12px; display: flex; gap: 6px; }
   #ctrl button { font: 600 12px 'IBM Plex Sans', 'Segoe UI', sans-serif; background: rgba(255,255,255,.94);
-    border: 1px solid #CFC8BA; border-radius: 6px; padding: 6px 10px; cursor: pointer; color: #1D232B; }
+    border: 1px solid #CFC8BA; border-radius: 6px; padding: 6px 11px; cursor: pointer; color: #1D232B; }
   #ctrl button:hover { border-color: #1D232B; }
   #ctrl button:focus-visible { outline: 2px solid #1F3A5F; outline-offset: 1px; }
-  #hint { position: absolute; left: 10px; bottom: 8px; font-size: 11px; color: #5B636D;
-    background: rgba(255,255,255,.80); padding: 3px 8px; border-radius: 5px; }
-  #msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-    color: #5B636D; font-size: 14px; }
+  #compass { left: 12px; top: 12px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; }
+  #legend { left: 12px; bottom: 12px; padding: 8px 11px; font-size: 11.5px; line-height: 1.75; color: #3E4650; }
+  #legend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  #legend .hatch { background: repeating-linear-gradient(45deg, #1F3A5F 0 1.5px, transparent 1.5px 4px); opacity: .8; }
+  #hint { right: 12px; bottom: 12px; padding: 4px 9px; font-size: 11px; color: #5B636D; transition: opacity .6s; }
+  #msg { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; align-items: center;
+    justify-content: center; color: #5B636D; font-size: 14px; }
+  #msg .bar { width: 120px; height: 3px; background: #E2DDD2; border-radius: 2px; overflow: hidden; }
+  #msg .bar span { display: block; width: 40%; height: 100%; background: #1F3A5F; animation: slide 1.1s ease-in-out infinite; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+  @media (prefers-reduced-motion: reduce) { #msg .bar span { animation: none; } }
 </style>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
@@ -32,11 +42,19 @@
 </head>
 <body>
 <div id="wrap">
-  <div id="msg">Loading 3D terrain…</div>
+  <div id="msg"><div>Building the terrain…</div><div class="bar"><span></span></div></div>
   <div id="tip" role="tooltip"></div>
+  <div id="compass" class="pill" title="North (rotates with the view)"><svg width="34" height="34" viewBox="-17 -17 34 34" aria-label="Compass">
+    <path d="M0 -13 L4.5 1 L0 -2 L-4.5 1 Z" fill="#C2410C"/><path d="M0 13 L4.5 -1 L0 2 L-4.5 -1 Z" fill="#B9B2A4"/></svg></div>
   <div id="ctrl"><button id="reset" title="Back to the default view">Reset view</button>
     <button id="top" title="Look straight down">Top view</button></div>
-  <div id="hint">Drag to rotate · right-drag or arrow keys to pan · scroll to zoom · click to inspect</div>
+  <div id="legend" class="pill">
+    <div><i style="background:#D9552A"></i>Holds 50 % of the probability</div>
+    <div><i style="background:#F0B648"></i>Next 30 %</div>
+    <div><i class="hatch"></i>Searched ground</div>
+    <div style="color:#5B636D">Grid squares 500 m · height exaggerated</div>
+  </div>
+  <div id="hint" class="pill">Drag to rotate · right-drag to pan · scroll to zoom · click a spot to inspect</div>
 </div>
 <script type="module">
 // ---------------------------------------------------------------- Streamlit component protocol (no library)
@@ -57,7 +75,6 @@ function fail(kind, detail) {
   msg.textContent = kind === "webgl" ? "3D view unavailable (WebGL is disabled)." : "3D view unavailable (could not load the 3D library).";
   setValue({ error: kind, detail: String(detail).slice(0, 200), nonce: Date.now() });
 }
-
 let THREE, OrbitControls;
 try {
   THREE = await import("three");
@@ -65,42 +82,41 @@ try {
 } catch (err) { fail("load", err); throw err; }
 
 // ---------------------------------------------------------------- constants
-const N = 50, SUB = 3, HALF = N / 2, HSCALE = 12.5, BASE_Y = -1.6;
+const N = 50, SUB = 3, HALF = N / 2, HSCALE = 12.5, BASE_Y = -1.4;
+const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const col = (h) => new THREE.Color(h);
-const PAL = { meadow: col("#86ad62"), forest: col("#4c8650"), dense: col("#2e5d38"), rock: col("#ab9a78"),
-  cap: col("#e9e2d0"), scree: col("#a89878"), river: col("#4f86b8"), trail: col("#d2c096"), cliff: col("#7d7466") };
-const TREE_COLORS = [col("#3b6b47"), col("#4f8759"), col("#2e5339")];
+const PAL = { meadow: col("#8fb16a"), forest: col("#557f4c"), dense: col("#3b6640"), rock: col("#a99a7c"),
+  cap: col("#e7e0cd"), scree: col("#a49478"), riparian: col("#4f7a52"), trail: col("#c9b48a"), cliff: col("#8b8172") };
+const CONIFER = [col("#2f5a3a"), col("#3a6a43"), col("#284d33"), col("#46744b")];
+const BROADLEAF = [col("#5f8b4c"), col("#6e9a55"), col("#557f45"), col("#7aa25b")];
 const U = {
-  uHigh: { value: col("#E4501E") }, uMed: { value: col("#F4B942") }, uInk: { value: col("#1D232B") },
-  uNavy: { value: col("#1F3A5F") }, uHighA: { value: 0.66 }, uMedA: { value: 0.46 },
-  uSel: { value: new THREE.Vector4(0, 0, 0, 0) },
+  uHigh: { value: col("#D9552A") }, uMed: { value: col("#F0B648") }, uInk: { value: col("#1D232B") },
+  uNavy: { value: col("#1F3A5F") }, uSel: { value: new THREE.Vector4(0, 0, 0, 0) }, uHover: { value: new THREE.Vector4(0, 0, 0, 0) },
 };
 
 // ---------------------------------------------------------------- renderer, scene, camera
 const wrap = document.getElementById("wrap");
 let renderer;
-try {
-  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-} catch (err) { fail("webgl", err); throw err; }
+try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); }
+catch (err) { fail("webgl", err); throw err; }
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(wrap.clientWidth, frameHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.08;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.shadowMap.autoUpdate = false;  // terrain and trees are static: shadows are recomputed only when they change
+renderer.shadowMap.autoUpdate = false;  // static scene: shadows recomputed only when terrain/vegetation change
 wrap.prepend(renderer.domElement);
 renderer.domElement.tabIndex = 0;
 renderer.domElement.setAttribute("aria-label", "3D terrain map. Drag to rotate, scroll to zoom, arrow keys to pan.");
 
 const scene = new THREE.Scene();
-scene.background = null;  // transparent: the page colour shows through
-scene.fog = new THREE.FogExp2("#F4F1EA", 0.0045);
-const camera = new THREE.PerspectiveCamera(38, wrap.clientWidth / frameHeight, 0.5, 900);
-const HOME = { pos: new THREE.Vector3(20, 58, 70), target: new THREE.Vector3(0, 0, 3) };
+scene.background = null;
+scene.fog = new THREE.FogExp2("#F4F1EA", 0.0042);
+const camera = new THREE.PerspectiveCamera(36, wrap.clientWidth / frameHeight, 0.5, 900);
+const HOME = { pos: new THREE.Vector3(22, 60, 72), target: new THREE.Vector3(0, 0, 3) };
 camera.position.copy(HOME.pos);
-
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(HOME.target);
 controls.enableDamping = true; controls.dampingFactor = 0.08;
@@ -109,123 +125,166 @@ controls.maxPolarAngle = Math.PI / 2.12;
 controls.screenSpacePanning = false;
 controls.listenToKeyEvents(window);
 
-// lights: low warm sun (raking light + shadows), sky/ground fill, cool back light
-scene.add(new THREE.HemisphereLight("#d5eaf7", "#c9b896", 0.55));
-scene.add(new THREE.AmbientLight(0xffffff, 0.22));
-const sun = new THREE.DirectionalLight("#fff0d8", 2.0);
-sun.position.set(48, 30, -6);
+scene.add(new THREE.HemisphereLight("#dceaf4", "#c8b590", 0.6));
+scene.add(new THREE.AmbientLight(0xffffff, 0.18));
+const sun = new THREE.DirectionalLight("#fff0d6", 2.1);
+sun.position.set(46, 26, -12);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 160 });
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
 scene.add(sun);
-const fill = new THREE.DirectionalLight("#8fb0c9", 0.3); fill.position.set(-30, 18, 30); scene.add(fill);
+const fill = new THREE.DirectionalLight("#9db8cf", 0.32); fill.position.set(-30, 18, 32); scene.add(fill);
 
 // ---------------------------------------------------------------- helpers
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const ease = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 function mulberry32(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-// cell-centred bilinear sample of a 50x50 grid at continuous cell coordinates (u = x + 25, v = z + 25)
-function bilinear(g, u, v) {
+function bilinear(g, u, v) {  // cell-centred sample of a 50x50 grid at continuous cell coordinates
   const fu = Math.max(0, Math.min(N - 1, u - 0.5)), fv = Math.max(0, Math.min(N - 1, v - 0.5));
   const c0 = Math.min(N - 2, Math.floor(fu)), r0 = Math.min(N - 2, Math.floor(fv)), tu = fu - c0, tv = fv - r0;
   const a = g[r0][c0] * (1 - tu) + g[r0][c0 + 1] * tu, b = g[r0 + 1][c0] * (1 - tu) + g[r0 + 1][c0 + 1] * tu;
   return a * (1 - tv) + b * tv;
 }
 const cellOf = (x, z) => [Math.max(0, Math.min(N - 1, Math.floor(z + HALF))), Math.max(0, Math.min(N - 1, Math.floor(x + HALF)))];
-let T = null;   // current terrain data
+let T = null;
 const heightAt = (x, z) => T ? T.vis(x + HALF, z + HALF) : 0;
 const centerOf = ([r, c]) => [c + 0.5 - HALF, r + 0.5 - HALF];
 
-function labelSprite(text, { size = 0.9, color = "#1D232B", bg = "rgba(255,255,255,0.92)", bold = true } = {}) {
-  const pad = 14, fs = 44, cv = document.createElement("canvas"), ctx = cv.getContext("2d");
-  ctx.font = `${bold ? 600 : 500} ${fs}px IBM Plex Sans, Segoe UI, sans-serif`;
-  const w = Math.ceil(ctx.measureText(text).width) + pad * 2, h = fs + pad * 1.4;
-  cv.width = w; cv.height = h;
-  ctx.font = `${bold ? 600 : 500} ${fs}px IBM Plex Sans, Segoe UI, sans-serif`;
-  if (bg) { ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(0, 0, w, h, 12); ctx.fill(); }
+function labelSprite(text, { size = 0.9, color = "#1D232B", bg = "rgba(255,255,255,0.94)", weight = 600 } = {}) {
+  const pad = 16, fs = 46, cv = document.createElement("canvas"), ctx = cv.getContext("2d");
+  const font = `${weight} ${fs}px IBM Plex Sans, Segoe UI, sans-serif`;
+  ctx.font = font;
+  const w = Math.ceil(ctx.measureText(text).width) + pad * 2, h = fs + pad * 1.3;
+  cv.width = w; cv.height = h; ctx.font = font;
+  if (bg) { ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(1, 1, w - 2, h - 2, 12); ctx.fill();
+            ctx.strokeStyle = "rgba(29,35,43,0.18)"; ctx.lineWidth = 2; ctx.stroke(); }
   ctx.fillStyle = color; ctx.textBaseline = "middle"; ctx.fillText(text, pad, h / 2 + 2);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, fog: false,
-    toneMapped: false }));
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
   sp.scale.set(size * w / h, size, 1); sp.renderOrder = 10;
   return sp;
 }
+const dispose = (g) => g && g.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose?.(); });
 
-// ---------------------------------------------------------------- terrain (rebuilt only when the scenario changes)
-let terrainMesh = null, staticGroup = null, trees = null, treeCells = [], treeBase = [];
-const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 });
+// ---------------------------------------------------------------- terrain material (relief model + cartography)
+let terrainMesh = null, staticGroup = null;
+const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0 });
 material.onBeforeCompile = (shader) => {
   Object.assign(shader.uniforms, U);
   shader.vertexShader = shader.vertexShader
-    .replace("#include <common>", "#include <common>\nattribute float aCum;\nattribute float aSrch;\nvarying float vCum;\nvarying float vSrch;\nvarying vec2 vXZ;")
-    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCum = aCum; vSrch = aSrch; vXZ = position.xz;");
+    .replace("#include <common>", `#include <common>
+      attribute float aCum; attribute float aSrch; attribute float aElev; attribute float aAO;
+      varying float vCum; varying float vSrch; varying float vElev; varying float vAO; varying vec2 vXZ;`)
+    .replace("#include <begin_vertex>", `#include <begin_vertex>
+      vCum = aCum; vSrch = aSrch; vElev = aElev; vAO = aAO; vXZ = position.xz;`);
   shader.fragmentShader = shader.fragmentShader
     .replace("#include <common>", `#include <common>
-      varying float vCum; varying float vSrch; varying vec2 vXZ;
-      uniform vec3 uHigh; uniform vec3 uMed; uniform vec3 uInk; uniform vec3 uNavy;
-      uniform float uHighA; uniform float uMedA; uniform vec4 uSel;`)
+      varying float vCum; varying float vSrch; varying float vElev; varying float vAO; varying vec2 vXZ;
+      uniform vec3 uHigh; uniform vec3 uMed; uniform vec3 uInk; uniform vec3 uNavy; uniform vec4 uSel; uniform vec4 uHover;
+      float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+      float squareEdge(vec4 r, vec2 p, float w) {
+        if (r.z <= r.x) return 0.0;
+        vec2 d = min(p - r.xy, r.zw - p);
+        float inside = step(0.0, d.x) * step(0.0, d.y);
+        return inside * (1.0 - smoothstep(w, w * 1.8, min(d.x, d.y)));
+      }`)
     .replace("#include <color_fragment>", `#include <color_fragment>
       {
         vec3 c = diffuseColor.rgb;
-        // ground already searched: desaturated with a navy cast
-        float grey = dot(c, vec3(0.299, 0.587, 0.114));
-        c = mix(c, mix(vec3(grey), uNavy, 0.30), vSrch * 0.55);
-        // probability classes from the containment field (smallest area holding 50 % / 80 % of the belief)
+        float n = vnoise(vXZ * 0.85) * 0.6 + vnoise(vXZ * 3.3) * 0.4;
+        c *= 0.9 + 0.2 * n;
+        c *= vAO;
+        float ew = max(fwidth(vElev), 1e-3);
+        float fade = 1.0 - smoothstep(9.0, 22.0, ew);
+        float d50 = abs(fract(vElev / 50.0 - 0.5) - 0.5) * 50.0 / ew;
+        float d200 = abs(fract(vElev / 200.0 - 0.5) - 0.5) * 200.0 / ew;
+        c = mix(c, vec3(0.30, 0.21, 0.12), ((1.0 - smoothstep(0.4, 1.3, d50)) * 0.16 + (1.0 - smoothstep(0.5, 1.6, d200)) * 0.22) * fade);
+        float lum = dot(c, vec3(0.299, 0.587, 0.114));
         float aa = max(fwidth(vCum), 1e-4);
         float hi = 1.0 - smoothstep(0.5 - aa, 0.5 + aa, vCum);
         float me = (1.0 - smoothstep(0.8 - aa, 0.8 + aa, vCum)) * (1.0 - hi);
-        c = mix(c, uHigh, hi * uHighA);
-        c = mix(c, uMed, me * uMedA);
-        // boundary lines exactly on the 50 % and 80 % levels
-        float l50 = 1.0 - smoothstep(0.0, 1.3 * aa, abs(vCum - 0.5));
-        float l80 = 1.0 - smoothstep(0.0, 1.3 * aa, abs(vCum - 0.8));
-        c = mix(c, uInk, clamp(l50 * 0.6 + l80 * 0.35, 0.0, 1.0));
-        // faint 500 m grid matching the map references A-J / 1-10
+        c = mix(c, mix(c, uHigh * (0.45 + 1.35 * lum), 0.82), hi);
+        c = mix(c, mix(c, uMed * (0.55 + 1.15 * lum), 0.62), me);
+        float d5 = abs(vCum - 0.5), d8 = abs(vCum - 0.8);
+        c = mix(c, vec3(1.0, 0.97, 0.9), (1.0 - smoothstep(aa, 4.0 * aa, d5)) * 0.35);
+        c = mix(c, uInk, (1.0 - smoothstep(0.0, 1.3 * aa, d5)) * 0.75 + (1.0 - smoothstep(0.0, 1.1 * aa, d8)) * 0.35);
+        float hs = (vXZ.x + vXZ.y) * 2.6;
+        float hl = abs(fract(hs) - 0.5) / max(fwidth(hs), 1e-4);
+        float sv = smoothstep(0.35, 0.65, vSrch);
+        c = mix(c, vec3(dot(c, vec3(0.299, 0.587, 0.114))), sv * 0.25);
+        c = mix(c, uNavy, (1.0 - smoothstep(0.7, 1.5, hl)) * sv * 0.6);
         vec2 q = (vXZ + 25.0) / 5.0;
         vec2 gq = abs(fract(q - 0.5) - 0.5) / max(fwidth(q), vec2(1e-4));
-        c = mix(c, uInk, (1.0 - min(min(gq.x, gq.y), 1.0)) * 0.13);
-        // selected square outline
-        if (uSel.z > uSel.x) {
-          vec2 d = min(vXZ - uSel.xy, uSel.zw - vXZ);
-          float inside = step(0.0, d.x) * step(0.0, d.y);
-          float e = min(d.x, d.y), ew = max(fwidth(vXZ.x), 1e-4) * 2.2;
-          c = mix(c, uInk, inside * (1.0 - smoothstep(ew, ew * 1.8, e)) * 0.95);
-        }
+        c = mix(c, uInk, (1.0 - min(min(gq.x, gq.y), 1.0)) * 0.10);
+        float pw = max(fwidth(vXZ.x), 1e-4);
+        c = mix(c, vec3(1.0), squareEdge(uHover, vXZ, pw * 1.6) * 0.75);
+        c = mix(c, vec3(1.0), squareEdge(uSel, vXZ, pw * 4.0) * 0.9);
+        c = mix(c, uInk, squareEdge(uSel, vXZ, pw * 1.8));
         diffuseColor.rgb = c;
       }`);
 };
 
+function ribbon(path, width, lift, mat) {
+  let pts = path.map(([r, c]) => new THREE.Vector3(c + 0.5 - HALF, 0, r + 0.5 - HALF));
+  for (let pass = 0; pass < 3; pass++)   // moving-average smoothing of the 8-neighbour cell chain (endpoints kept)
+    pts = pts.map((p, i) => (i === 0 || i === pts.length - 1) ? p : p.clone().add(pts[i - 1]).add(pts[i + 1]).multiplyScalar(1 / 3));
+  const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal");
+  const sp = curve.getSpacedPoints(Math.max(8, path.length * 6)), P = [], I = [];
+  for (let i = 0; i < sp.length; i++) {
+    const a = sp[Math.max(0, i - 1)], b = sp[Math.min(sp.length - 1, i + 1)];
+    let tx = b.x - a.x, tz = b.z - a.z; const L = Math.hypot(tx, tz) || 1; tx /= L; tz /= L;
+    const px = -tz * width / 2, pz = tx * width / 2, p = sp[i];
+    for (const s of [1, -1]) { const x = p.x + px * s, z = p.z + pz * s; P.push(x, heightAt(x, z) + lift, z); }
+    if (i > 0) { const o = (i - 1) * 2; I.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+  g.setIndex(I); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; return m;
+}
+
 function buildTerrain(a) {
-  if (staticGroup) { scene.remove(staticGroup); staticGroup.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose?.(); }); }
+  if (staticGroup) { scene.remove(staticGroup); dispose(staticGroup); }
   staticGroup = new THREE.Group(); scene.add(staticGroup);
   const elev = a.elev; let emin = Infinity, emax = -Infinity;
   for (const row of elev) for (const v of row) { emin = Math.min(emin, v); emax = Math.max(emax, v); }
-  // visual-only height: contrast stretch around a pivot, then vertical exaggeration (never fed back to the model)
   const vis = (u, v) => { const hn = (bilinear(elev, u, v) - emin) / (emax - emin || 1);
     return Math.max(0, 0.26 + (hn - 0.26) * 1.32) * HSCALE; };
   T = { vis, emin, emax };
 
-  const V = N * SUB;
+  const V = N * SUB, W = V + 1;
   const geo = new THREE.PlaneGeometry(N, N, V, V); geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, n = pos.count;
-  const colors = new Float32Array(n * 3), rng = mulberry32(a.terrain_sig % 2147483647 || 7), c = new THREE.Color();
+  const colors = new Float32Array(n * 3), elevA = new Float32Array(n), ao = new Float32Array(n), hgt = new Float32Array(n);
+  const rng = mulberry32(a.terrain_sig % 2147483647 || 7), c = new THREE.Color();
   for (let i = 0; i < n; i++) {
-    const x = pos.getX(i), z = pos.getZ(i), u = x + HALF, v = z + HALF;
-    const [r, cc] = cellOf(x, z);
+    const x = pos.getX(i), z = pos.getZ(i), u = x + HALF, v = z + HALF, [r, cc] = cellOf(x, z);
     let y = vis(u, v);
-    const hn = (bilinear(elev, u, v) - emin) / (emax - emin || 1), slope = bilinear(a.slope, u, v), veg = a.veg[r][cc];
+    const e = bilinear(elev, u, v), hn = (e - emin) / (emax - emin || 1), slope = bilinear(a.slope, u, v), veg = a.veg[r][cc];
     c.copy(veg === 0 ? PAL.meadow : veg === 1 ? PAL.forest : PAL.dense);
-    c.lerp(PAL.rock, smooth(0.62, 0.95, hn) * 0.55).lerp(PAL.cap, smooth(0.9, 1.0, hn) * 0.45);
-    if (slope > 26) c.lerp(PAL.scree, Math.min(0.75, (slope - 26) / 20));
-    if (!a.passable[r][cc]) c.lerp(PAL.cliff, 0.8);
-    if (a.trail[r][cc]) c.lerp(PAL.trail, 0.85);
-    if (a.river[r][cc]) { c.lerp(PAL.river, 0.92); y -= 0.12; }
-    const jitter = 0.96 + rng() * 0.08; c.multiplyScalar(jitter);
-    pos.setY(i, y);
+    c.lerp(PAL.rock, smooth(0.62, 0.95, hn) * 0.5).lerp(PAL.cap, smooth(0.9, 1.0, hn) * 0.4);
+    if (slope > 24) c.lerp(PAL.scree, Math.min(0.7, (slope - 24) / 22));
+    if (!a.passable[r][cc]) c.lerp(PAL.cliff, 0.75);
+    if (a.river[r][cc]) { c.lerp(PAL.riparian, 0.5); y -= 0.1; }
+    if (a.trail[r][cc]) c.lerp(PAL.trail, 0.18);
+    c.multiplyScalar(0.97 + rng() * 0.06);
+    pos.setY(i, y); hgt[i] = y; elevA[i] = e;
     colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
   }
+  const avg = (j, k, s) => { let t = 0, m = 0;
+    for (const [dj, dk] of [[-s, 0], [s, 0], [0, -s], [0, s], [-s, -s], [s, s], [-s, s], [s, -s]]) {
+      const jj = j + dj, kk = k + dk; if (jj < 0 || kk < 0 || jj >= W || kk >= W) continue; t += hgt[jj * W + kk]; m++; }
+    return t / m; };
+  for (let j = 0; j < W; j++) for (let k = 0; k < W; k++) {
+    const i = j * W + k, h = hgt[i];
+    ao[i] = Math.max(0.68, Math.min(1.08, 1 - 0.14 * (avg(j, k, 3) - h) - 0.06 * (avg(j, k, 10) - h)));
+  }
   geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute("aElev", new THREE.BufferAttribute(elevA, 1));
+  geo.setAttribute("aAO", new THREE.BufferAttribute(ao, 1));
   geo.setAttribute("aCum", new THREE.BufferAttribute(new Float32Array(n).fill(1), 1));
   geo.setAttribute("aSrch", new THREE.BufferAttribute(new Float32Array(n), 1));
   geo.computeVertexNormals();
@@ -233,125 +292,149 @@ function buildTerrain(a) {
   terrainMesh.castShadow = true; terrainMesh.receiveShadow = true;
   staticGroup.add(terrainMesh);
 
-  // diorama skirt + base slab (earth layers under the cut-out terrain)
-  const skirtMat = new THREE.MeshStandardMaterial({ color: "#8a6a4f", roughness: 1 });
-  const edges = [[(t) => [t, -HALF]], [(t) => [HALF, t]], [(t) => [-t, HALF]], [(t) => [-HALF, -t]]];
-  for (const [f] of edges) {
-    const pts = [], idx = [], steps = V;
-    for (let k = 0; k <= steps; k++) { const t = -HALF + (k / steps) * N; const [x, z] = f(t);
-      pts.push(x, heightAt(x, z) - (a.river[cellOf(x, z)[0]][cellOf(x, z)[1]] ? 0.12 : 0), z, x, BASE_Y, z); }
-    for (let k = 0; k < steps; k++) { const o = k * 2; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
-    g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, skirtMat); m.material.side = THREE.DoubleSide; m.receiveShadow = true; staticGroup.add(m);
-  }
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(N + 0.8, 1.4, N + 0.8), new THREE.MeshStandardMaterial({ color: "#6b4f38", roughness: 1 }));
-  slab.position.y = BASE_Y - 0.7; slab.receiveShadow = true; staticGroup.add(slab);
+  const water = new THREE.MeshStandardMaterial({ color: "#6ba3d3", roughness: 0.2, metalness: 0.05, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const path = new THREE.MeshStandardMaterial({ color: "#e2cfa2", roughness: 0.95, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  for (const p of a.rivers || []) staticGroup.add(ribbon(p, 0.46, 0.05, water));
+  for (const p of a.trails || []) staticGroup.add(ribbon(p, 0.24, 0.06, path));
 
-  // low-poly trees on forest cells (instanced; tinted by probability class on every update)
-  treeCells = []; treeBase = [];
-  const trng = mulberry32((a.terrain_sig * 7 + 13) % 2147483647 || 11), mats = [];
+  const sideCols = [], sidePos = [], sideIdx = [];
+  const topC = col("#8d6e4f"), botC = col("#4e3a2b");
+  const edges = [(t) => [t, -HALF], (t) => [HALF, t], (t) => [-t, HALF], (t) => [-HALF, -t]];
+  for (const f of edges) {
+    const base = sidePos.length / 3;
+    for (let k = 0; k <= V; k++) { const t = -HALF + (k / V) * N, [x, z] = f(t); const [r, cc] = cellOf(x, z);
+      sidePos.push(x, heightAt(x, z) - (a.river[r][cc] ? 0.1 : 0), z, x, BASE_Y, z);
+      sideCols.push(topC.r, topC.g, topC.b, botC.r, botC.g, botC.b); }
+    for (let k = 0; k < V; k++) { const o = base + k * 2; sideIdx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
+  }
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute("position", new THREE.Float32BufferAttribute(sidePos, 3));
+  sg.setAttribute("color", new THREE.Float32BufferAttribute(sideCols, 3));
+  sg.setIndex(sideIdx); sg.computeVertexNormals();
+  staticGroup.add(new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide })));
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(N + 0.6, 0.8, N + 0.6), new THREE.MeshStandardMaterial({ color: "#46342a", roughness: 1 }));
+  slab.position.y = BASE_Y - 0.4; staticGroup.add(slab);
+  {
+    const cv = document.createElement("canvas"); cv.width = cv.height = 256; const ctx = cv.getContext("2d");
+    const g = ctx.createRadialGradient(128, 128, 40, 128, 128, 128);
+    g.addColorStop(0, "rgba(40,30,20,0.32)"); g.addColorStop(1, "rgba(40,30,20,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
+    const tex = new THREE.CanvasTexture(cv);
+    const sh = new THREE.Mesh(new THREE.PlaneGeometry(N * 1.9, N * 1.9),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
+    sh.rotation.x = -Math.PI / 2; sh.position.y = BASE_Y - 0.82; staticGroup.add(sh);
+  }
+
+  const trng = mulberry32((a.terrain_sig * 7 + 13) % 2147483647 || 11);
+  const con = [], brd = [], rocks = [];
+  const place = (list, x, z, s, colr) => list.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z) - 0.03, z),
+    new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), trng() * Math.PI * 2), new THREE.Vector3(s, s * (0.85 + trng() * 0.4), s)), colr });
   for (let r = 0; r < N; r++) for (let cc = 0; cc < N; cc++) {
-    const veg = a.veg[r][cc]; if (!veg || a.river[r][cc] || a.trail[r][cc] || !a.passable[r][cc] || a.slope[r][cc] > 34) continue;
-    const k = veg === 2 ? 2 : (trng() < 0.55 ? 1 : 0);
+    const veg = a.veg[r][cc], hn = (elev[r][cc] - emin) / (emax - emin || 1);
+    if (!a.passable[r][cc]) { const k = 1 + Math.floor(trng() * 2);
+      for (let j = 0; j < k; j++) place(rocks, cc - HALF + 0.2 + trng() * 0.6, r - HALF + 0.2 + trng() * 0.6, 0.6 + trng() * 0.9, col("#8f8877").multiplyScalar(0.85 + trng() * 0.3));
+      continue; }
+    if (a.river[r][cc] || a.trail[r][cc] || a.slope[r][cc] > 34) continue;
+    const k = veg === 2 ? 6 : veg === 1 ? 3 : (trng() < 0.06 ? 1 : 0);
     for (let j = 0; j < k; j++) {
-      const x = cc - HALF + 0.15 + trng() * 0.7, z = r - HALF + 0.15 + trng() * 0.7, s = 0.7 + trng() * 0.55;
-      const m = new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z), z),
-        new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), trng() * Math.PI * 2), new THREE.Vector3(s, s, s));
-      mats.push(m); treeCells.push([r, cc]); treeBase.push(TREE_COLORS[Math.floor(trng() * 3)].clone());
+      const x = cc - HALF + 0.08 + trng() * 0.84, z = r - HALF + 0.08 + trng() * 0.84, s = 0.75 + trng() * 0.6;
+      const conifer = trng() < 0.35 + hn * 0.55;
+      place(conifer ? con : brd, x, z, s, (conifer ? CONIFER : BROADLEAF)[Math.floor(trng() * 4)].clone().multiplyScalar(0.92 + trng() * 0.16));
     }
   }
-  const crown = new THREE.ConeGeometry(0.34, 1.05, 6); crown.translate(0, 0.78, 0);
-  const trunk = new THREE.CylinderGeometry(0.05, 0.07, 0.3, 5); trunk.translate(0, 0.15, 0);
-  trees = new THREE.InstancedMesh(crown, new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true }), mats.length);
-  const trunks = new THREE.InstancedMesh(trunk, new THREE.MeshStandardMaterial({ color: "#5c4433", roughness: 0.9 }), mats.length);
-  mats.forEach((m, i) => { trees.setMatrixAt(i, m); trunks.setMatrixAt(i, m); trees.setColorAt(i, treeBase[i]); });
-  trees.castShadow = true; trees.receiveShadow = true; trunks.castShadow = true;
-  staticGroup.add(trees, trunks);
+  const coneG = new THREE.ConeGeometry(0.17, 0.62, 6); coneG.translate(0, 0.31, 0);
+  const crownG = new THREE.IcosahedronGeometry(0.2, 0); crownG.scale(1, 1.15, 1); crownG.translate(0, 0.3, 0);
+  const rockG = new THREE.DodecahedronGeometry(0.22, 0); rockG.scale(1, 0.62, 1);
+  for (const [list, g, rough] of [[con, coneG, 0.85], [brd, crownG, 0.9], [rocks, rockG, 0.95]]) {
+    if (!list.length) continue;
+    const im = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: rough, flatShading: true }), list.length);
+    list.forEach((t, i) => { im.setMatrixAt(i, t.m); im.setColorAt(i, t.colr); });
+    im.castShadow = true; im.receiveShadow = true; staticGroup.add(im);
+  }
 
-  // edge labels: map grid references
   for (let k = 0; k < 10; k++) {
-    const L = labelSprite(String.fromCharCode(65 + k), { size: 1.7, bg: null, color: "#3E4650" });
+    const L = labelSprite(String.fromCharCode(65 + k), { size: 1.6, bg: null, color: "#3E4650" });
     L.position.set(k * 5 - HALF + 2.5, heightAt(k * 5 - HALF + 2.5, -HALF + 0.5) + 1.6, -HALF - 1.6); staticGroup.add(L);
-    const R = labelSprite(String(k + 1), { size: 1.7, bg: null, color: "#3E4650" });
+    const R = labelSprite(String(k + 1), { size: 1.6, bg: null, color: "#3E4650" });
     R.position.set(-HALF - 1.6, heightAt(-HALF + 0.5, k * 5 - HALF + 2.5) + 1.6, k * 5 - HALF + 2.5); staticGroup.add(R);
   }
   renderer.shadowMap.needsUpdate = true;
 }
 
 // ---------------------------------------------------------------- dynamic layer (every rerun)
-let markers = null, info = null;
+let markers = null, info = null, anim = null, firstData = true;
 function drapedLine(from, to, color) {
   const pts = [];
   for (let k = 0; k <= 40; k++) { const t = k / 40, x = from[0] + (to[0] - from[0]) * t, z = from[1] + (to[1] - from[1]) * t;
     pts.push(new THREE.Vector3(x, heightAt(x, z) + 0.35, z)); }
-  const g = new THREE.BufferGeometry().setFromPoints(pts);
-  const l = new THREE.Line(g, new THREE.LineDashedMaterial({ color, dashSize: 0.6, gapSize: 0.4, depthTest: false, transparent: true, opacity: 0.9 }));
+  const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineDashedMaterial({ color, dashSize: 0.6, gapSize: 0.4, depthTest: false, transparent: true, opacity: 0.9 }));
   l.computeLineDistances(); l.renderOrder = 5; return l;
 }
 function pin(x, z, color, height = 3.2) {
   const g = new THREE.Group(), y = heightAt(x, z);
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, height, 8), new THREE.MeshStandardMaterial({ color }));
-  pole.position.set(x, y + height / 2, z); pole.castShadow = false;
-  const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.45), new THREE.MeshStandardMaterial({ color, roughness: 0.5 }));
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, height, 8), new THREE.MeshStandardMaterial({ color }));
+  pole.position.set(x, y + height / 2, z);
+  const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.42), new THREE.MeshStandardMaterial({ color, roughness: 0.5 }));
   head.position.set(x, y + height + 0.3, z);
   g.add(pole, head); return { g, top: y + height + 0.3 };
 }
 
 function update(a) {
   info = a;
-  const pos = terrainMesh.geometry.attributes.position, cum = terrainMesh.geometry.attributes.aCum,
-        srch = terrainMesh.geometry.attributes.aSrch;
+  const geo = terrainMesh.geometry, pos = geo.attributes.position, cum = geo.attributes.aCum, srch = geo.attributes.aSrch;
+  const target = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i), [r, c] = cellOf(x, z);
-    cum.setX(i, bilinear(a.cum, x + HALF, z + HALF));
+    target[i] = bilinear(a.cum, x + HALF, z + HALF);
     srch.setX(i, a.srch[r][c]);
   }
-  cum.needsUpdate = true; srch.needsUpdate = true;
-  // trees take a light tint of the probability class of their cell
-  const hiC = U.uHigh.value, meC = U.uMed.value, tmp = new THREE.Color();
-  for (let i = 0; i < treeCells.length; i++) {
-    const [r, c] = treeCells[i], v = a.cum[r][c];
-    tmp.copy(treeBase[i]); if (v <= 0.5) tmp.lerp(hiC, 0.42); else if (v <= 0.8) tmp.lerp(meC, 0.25);
-    if (a.srch[r][c]) tmp.lerp(U.uNavy.value, 0.22);
-    trees.setColorAt(i, tmp);
-  }
-  if (trees.instanceColor) trees.instanceColor.needsUpdate = true;
+  srch.needsUpdate = true;
+  // the belief morphs from its previous state to the new one, so each update's change is visible
+  if (firstData || REDUCED_MOTION) { cum.array.set(target); cum.needsUpdate = true; firstData = false; anim = null; }
+  else anim = { from: Float32Array.from(cum.array), to: target, t0: performance.now(), dur: 750 };
 
   const s = a.selected;
   U.uSel.value.set(s ? s[1] * 5 - HALF : 0, s ? s[0] * 5 - HALF : 0, s ? s[1] * 5 - HALF + 5 : 0, s ? s[0] * 5 - HALF + 5 : 0);
 
-  if (markers) { scene.remove(markers); markers.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose?.(); }); }
+  if (markers) { scene.remove(markers); dispose(markers); }
   markers = new THREE.Group(); scene.add(markers);
   const [lx, lz] = centerOf(a.lkp);
   const lk = pin(lx, lz, "#1D232B"); markers.add(lk.g);
-  const ll = labelSprite("Last seen", { size: 1.7 }); ll.position.set(lx, lk.top + 1.2, lz); markers.add(ll);
+  const ll = labelSprite("Last seen", { size: 1.6 }); ll.position.set(lx, lk.top + 1.2, lz); markers.add(ll);
   (a.teams || []).forEach(([r, c], i) => {
-    const [x, z] = centerOf([r, c]);
-    const t = a.targets?.[i];
+    const [x, z] = centerOf([r, c]), t = a.targets?.[i];
     if (t) {
       const [tx, tz] = centerOf(t); markers.add(drapedLine([x, z], [tx, tz], "#1F3A5F"));
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.11, 8, 28), new THREE.MeshBasicMaterial({ color: "#1F3A5F", depthTest: false }));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.1, 8, 28), new THREE.MeshBasicMaterial({ color: "#1F3A5F", depthTest: false }));
       ring.rotation.x = Math.PI / 2; ring.position.set(tx, heightAt(tx, tz) + 0.4, tz); ring.renderOrder = 6; markers.add(ring);
     }
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.62, 18, 12), new THREE.MeshStandardMaterial({ color: "#1F3A5F", roughness: 0.4 }));
-    ball.position.set(x, heightAt(x, z) + 0.75, z); markers.add(ball);
-    const n = labelSprite(String(i + 1), { size: 1.35, bg: "rgba(31,58,95,0.95)", color: "#ffffff" });
-    n.position.set(x, heightAt(x, z) + 2.3, z); markers.add(n);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.58, 18, 12), new THREE.MeshStandardMaterial({ color: "#1F3A5F", roughness: 0.4 }));
+    ball.position.set(x, heightAt(x, z) + 0.7, z); markers.add(ball);
+    const nlab = labelSprite(String(i + 1), { size: 1.3, bg: "rgba(31,58,95,0.96)", color: "#ffffff" });
+    nlab.position.set(x, heightAt(x, z) + 2.2, z); markers.add(nlab);
   });
+  if (s && a.seg) {
+    const sx = s[1] * 5 - HALF + 2.5, sz = s[0] * 5 - HALF + 2.5;
+    let top = 0; for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) top = Math.max(top, heightAt(sx + dx, sz + dz));
+    const sl = labelSprite(`${a.seg.ref[s[0]][s[1]]} · ${(a.seg.p[s[0]][s[1]] * 100).toFixed(1)} %`, { size: 1.5 });
+    sl.position.set(sx, top + 2.6, sz); markers.add(sl);
+  }
   if (a.found) {
     const [fx, fz] = centerOf(a.found), f = pin(fx, fz, "#2F7D4F", 4.0); markers.add(f.g);
-    const fl = labelSprite("Found here", { size: 1.7, color: "#2F7D4F" }); fl.position.set(fx, f.top + 1.2, fz); markers.add(fl);
+    const fl = labelSprite("Found here", { size: 1.6, color: "#2F7D4F" }); fl.position.set(fx, f.top + 1.2, fz); markers.add(fl);
   }
   if (a.person) {
     const [px, pz] = centerOf(a.person), pp = pin(px, pz, "#B42318", 2.6); markers.add(pp.g);
-    const pl = labelSprite("Person (demo)", { size: 1.5, color: "#B42318" }); pl.position.set(px, pp.top + 1.1, pz); markers.add(pl);
+    const pl = labelSprite("Person (demo)", { size: 1.4, color: "#B42318" }); pl.position.set(px, pp.top + 1.1, pz); markers.add(pl);
   }
   dirty = true;
 }
 
 // ---------------------------------------------------------------- interaction
-const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), tip = document.getElementById("tip");
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), tip = document.getElementById("tip"), hint = document.getElementById("hint");
 function pick(ev) {
   if (!terrainMesh) return null;
   const rect = renderer.domElement.getBoundingClientRect();
@@ -360,52 +443,73 @@ function pick(ev) {
   const hit = ray.intersectObject(terrainMesh, false)[0];
   return hit ? cellOf(hit.point.x, hit.point.z) : null;
 }
-const CLASS = (v) => v <= 0.5 ? "High-probability area" : v <= 0.8 ? "Medium-probability area" : "Lower probability";
-let hoverQueued = null;
+const CLASS = (v) => v <= 0.5 ? "inside the 50 % area" : v <= 0.8 ? "inside the next-30 % area" : "outside the main areas";
+let hoverEv = null, hoverSq = null;
 renderer.domElement.addEventListener("pointermove", (ev) => {
-  hoverQueued = ev;
+  hoverEv = ev;
   requestAnimationFrame(() => {
-    const e = hoverQueued; if (!e || !info) return; hoverQueued = null;
-    const cell = pick(e); if (!cell) { tip.style.display = "none"; return; }
+    const e = hoverEv; if (!e || !info) return; hoverEv = null;
+    const cell = pick(e);
+    if (!cell) { tip.style.display = "none"; if (hoverSq) { hoverSq = null; U.uHover.value.set(0, 0, 0, 0); dirty = true; } return; }
     const [r, c] = cell, sr = Math.floor(r / 5), sc = Math.floor(c / 5), seg = info.seg;
+    if (!hoverSq || hoverSq[0] !== sr || hoverSq[1] !== sc) {
+      hoverSq = [sr, sc]; U.uHover.value.set(sc * 5 - HALF, sr * 5 - HALF, sc * 5 - HALF + 5, sr * 5 - HALF + 5); dirty = true; }
     tip.innerHTML = `<b>Square ${seg.ref[sr][sc]}</b> · ${(seg.p[sr][sc] * 100).toFixed(1)} % chance<br>` +
-      `${CLASS(info.cum[r][c])} · ${(seg.srch[sr][sc] * 100).toFixed(0)} % of square searched`;
+      `This spot is ${CLASS(info.cum[r][c])} · ${(seg.srch[sr][sc] * 100).toFixed(0)} % of square searched`;
     const rect = wrap.getBoundingClientRect();
-    tip.style.left = Math.min(e.clientX - rect.left + 14, rect.width - 230) + "px";
+    tip.style.left = Math.min(e.clientX - rect.left + 14, rect.width - 290) + "px";
     tip.style.top = (e.clientY - rect.top + 14) + "px"; tip.style.display = "block";
   });
 });
-renderer.domElement.addEventListener("pointerleave", () => { tip.style.display = "none"; });
+renderer.domElement.addEventListener("pointerleave", () => { tip.style.display = "none"; hoverSq = null; U.uHover.value.set(0, 0, 0, 0); dirty = true; });
 let down = null;
-renderer.domElement.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; hint.style.opacity = "0"; });
 renderer.domElement.addEventListener("pointerup", (e) => {
   if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5 || e.button !== 0) { down = null; return; }
   down = null; const cell = pick(e); if (cell) setValue({ r: cell[0], c: cell[1], nonce: Date.now() });
 });
-document.getElementById("reset").onclick = () => { camera.position.copy(HOME.pos); controls.target.copy(HOME.target); dirty = true; };
-document.getElementById("top").onclick = () => { camera.position.set(0, 92, 0.01); controls.target.set(0, 0, 0); dirty = true; };
+let fly = null;
+function flyTo(pos, target) {
+  if (REDUCED_MOTION) { camera.position.copy(pos); controls.target.copy(target); dirty = true; return; }
+  fly = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos.clone(), t1: target.clone(), s: performance.now() };
+}
+document.getElementById("reset").onclick = () => flyTo(HOME.pos, HOME.target);
+document.getElementById("top").onclick = () => flyTo(new THREE.Vector3(0, 88, 0.01), new THREE.Vector3(0, 0, 0));
+let curH = frameHeight;
 window.addEventListener("resize", () => {
-  renderer.setSize(wrap.clientWidth, frameHeight); camera.aspect = wrap.clientWidth / frameHeight;
-  if (typeof curH !== "undefined") curH = frameHeight;
-  camera.updateProjectionMatrix(); dirty = true;
+  renderer.setSize(wrap.clientWidth, curH); camera.aspect = wrap.clientWidth / curH; camera.updateProjectionMatrix(); dirty = true;
 });
 
 // ---------------------------------------------------------------- render only when something changed
 let dirty = true, builtSig = null;
+const needle = document.querySelector("#compass svg");
 controls.addEventListener("change", () => { dirty = true; });
 (function loop() {
   requestAnimationFrame(loop);
+  if (fly) {
+    const t = Math.min(1, (performance.now() - fly.s) / 700), k = ease(t);
+    camera.position.lerpVectors(fly.p0, fly.p1, k); controls.target.lerpVectors(fly.t0, fly.t1, k);
+    if (t >= 1) fly = null; dirty = true;
+  }
+  if (anim && terrainMesh) {
+    const t = Math.min(1, (performance.now() - anim.t0) / anim.dur), k = ease(t), arr = terrainMesh.geometry.attributes.aCum.array;
+    for (let i = 0; i < arr.length; i++) arr[i] = anim.from[i] + (anim.to[i] - anim.from[i]) * k;
+    terrainMesh.geometry.attributes.aCum.needsUpdate = true;
+    if (t >= 1) anim = null; dirty = true;
+  }
   const moved = controls.update();
-  if (moved || dirty) { renderer.render(scene, camera); dirty = false; }
+  if (moved || dirty) {
+    needle.style.transform = `rotate(${controls.getAzimuthalAngle()}rad)`;
+    renderer.render(scene, camera); dirty = false;
+  }
 })();
 
-let curH = frameHeight;
 apply = (a) => {
   if (!a.elev) return;
   if (a.height && a.height !== curH) {
     curH = a.height; renderer.setSize(wrap.clientWidth, curH); camera.aspect = wrap.clientWidth / curH; camera.updateProjectionMatrix();
   }
-  if (a.terrain_sig !== builtSig) { buildTerrain(a); builtSig = a.terrain_sig; }
+  if (a.terrain_sig !== builtSig) { buildTerrain(a); builtSig = a.terrain_sig; firstData = true; }
   update(a);
   msg.style.display = "none";
 };

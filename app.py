@@ -138,7 +138,7 @@ with top_r.popover("Settings", icon=":material/tune:", use_container_width=True)
     c2.button("", icon=":material/casino:", on_click=_random_seed, help="Random scenario", use_container_width=True)
     st.toggle("Show the person's true location (demo only)", key="reveal")
 
-tab_search, tab_evidence, tab_method = st.tabs(["Search", "Evidence", "Method"])
+tab_search, tab_evidence, tab_records, tab_method = st.tabs(["Search", "Evidence", "Past incidents", "Method"])
 
 # ------------------------------------------------------------------ search
 with tab_search:
@@ -185,6 +185,8 @@ with tab_search:
             html('<hr class="lt-rule">')
             html(ui.status_block(sim))
             html(ui.headline(sim, view))
+            if not sim.done:
+                html(ui.situation(sim))
             if sim.done:
                 if st.button("New search on this scenario", icon=":material/restart_alt:", use_container_width=True):
                     ss.pop("mission_key", None)
@@ -331,6 +333,48 @@ with tab_evidence:
                         "- McNemar's exact test (found / not found), Wilcoxon signed-rank (time to find), paired "
                         "bootstrap 95 % confidence intervals (5,000 resamples).\n"
                         "- Raw per-search results are in `results/`; the report gives full tables.")
+
+# ------------------------------------------------------------------ past incidents (real public data, context only)
+@st.cache_data(show_spinner=False)
+def records_summary():
+    from losttrail.public_records import load, summarise
+    try:
+        return summarise(load())
+    except Exception:
+        return None
+
+
+with tab_records:
+    rs = records_summary()
+    if rs is None:
+        st.info("The public records snapshot (data/public/) could not be read.")
+    else:
+        html(ui.section("What past searches tell us",
+                        f"Real missions by New York State Forest Rangers, {rs['first'][:4]}–{rs['last'][:4]}, from the "
+                        f"state's open data portal. Shown for context only: LostTrail's agent does not use these records, "
+                        f"and they describe one region, not the world."))
+        html(ui.figures_row([(f"{rs['n']:,}", "missions recorded", C["ink"]),
+                             (f"{rs['outside_share'] * 100:.0f} %", "found outside the planned search area", C["high"]),
+                             (f"{rs['same_day'] * 100:.0f} %", "closed on the same day", C["navy"]),
+                             (f"{rs['median_age']:.0f}", "median age of the person", C["ink"])]))
+        r1, r2 = st.columns([1.2, 1], gap="large")
+        with r1:
+            html('<div class="lt-h">Missions per year</div>')
+            chart(figs.records_year_chart(rs), "rec_year")
+        with r2:
+            html('<div class="lt-h">Found outside the planned area, by activity</div>')
+            chart(figs.records_activity_chart(rs), "rec_act")
+        top = list(rs["situations"].items())[:5]
+        html(f'<div class="lt-sub" style="margin-top:6px"><b>What it means for planning.</b> Even experienced rangers '
+             f'found {rs["outside_share"] * 100:.0f} % of people outside the area they had planned to search — a reason to '
+             f'keep some probability outside the drawn map, which LostTrail does not yet do. Most missions were resolved '
+             f'quickly ({rs["same_day"] * 100:.0f} % the same day, {rs["next_day"] * 100:.0f} % the next day). The most '
+             f'common situations were ' + ", ".join(f"{k.lower()} ({v:,})" for k, v in top) + '.</div>')
+        html(f'<div class="lt-note" style="margin-top:10px">Source: New York State Department of Environmental '
+             f'Conservation, <a href="https://data.ny.gov/d/u6hu-h7p5">Wildland Search and Rescue Missions by NYS Forest '
+             f'Rangers: Beginning 2012</a> (data updated 16 Oct 2026, retrieved 6 Dec 2026). Dates are at day resolution; '
+             f'{rs["excluded_spans"]} implausible date spans were excluded from durations. The extract has no outcome '
+             f'field, so found/not-found rates are not shown. Details: data/public/SOURCE.md.</div>')
 
 # ------------------------------------------------------------------ method
 _STEPS = [("1", "Start from experience", "Lost-person behaviour and terrain give a first map of likely places."),

@@ -158,14 +158,9 @@ LKP_NOTE = (" <br>This is the last-seen square. Its chance is modest because peo
 
 def legend(style):
     if style == "3d":
-        return ('<div class="lt-legend"><span><i style="background:rgba(194,65,12,.55)"></i>Red — the smallest area holding '
-                '50 % of the probability</span><span><i style="background:rgba(232,162,58,.45)"></i>Amber — the next 30 %'
-                '</span><span><i style="background:#86ad62"></i>Natural colours — the remaining 20 %</span>'
-                f'<span><i style="background:{C["navy"]};border-radius:50%"></i>Search team</span>'
-                '<span><i style="background:rgba(31,58,95,.35)"></i>Searched ground</span></div>'
-                '<div class="lt-note" style="margin-top:4px">The shading is computed from the model\'s probability for '
-                'every 100 m cell; dark lines mark the 50 % and 80 % boundaries. Height is exaggerated for '
-                'readability. Hover for a square\'s chance; click to inspect it.</div>')
+        return ('<div class="lt-note" style="margin-top:6px">The shading is computed from the model’s probability for '
+                'every 100 m cell and animates as each search result arrives. Contour lines are 50 m apart; height is '
+                'exaggerated for readability. Hover for a square’s exact chance, click to inspect it.</div>')
     if style == "priority":
         items = [("background:rgba(194,65,12,.42)", "High priority — together 50 % of the chance"),
                  ("background:rgba(232,162,58,.32)", "Medium — the next 30 %"),
@@ -297,3 +292,16 @@ def technical_details(sim):
                  f'<table style="width:100%;font-size:.8rem;font-family:IBM Plex Mono,monospace"><tr><th>#</th>'
                  f'<th>cell</th><th>P</th><th>pd</th><th>min</th><th>U</th></tr>{trs}</table>')
     return f'<div class="lt-list">{out}</div>{table}'
+
+
+def situation(sim):
+    """Three plain figures under the headline: likely area, ground covered, chance found so far."""
+    km = sim.cfg.cell_m / 1000
+    p = sim.agent.belief.p
+    reach = sim.scenario.terrain.reachable.sum() * km ** 2
+    searched = len({(s["r"], s["c"]) for s in sim.trace}) * km ** 2
+    items = [(f"{containment_area_km2(p, 0.5, km):.1f} km²", "holds half the probability"),
+             (f"{searched:.1f} km²", f"searched of {reach:.0f} km²"),
+             (f"{sim.agent.belief.pos_cum * 100:.0f} %", "chance found by now")]
+    cells = "".join(f'<div><div class="n">{v}</div><div class="l">{l}</div></div>' for v, l in items)
+    return f'<div class="lt-mini">{cells}</div>'

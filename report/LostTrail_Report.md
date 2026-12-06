@@ -523,23 +523,27 @@ PDF generation). No paid APIs or services are used, and no language model is inv
 **Application.** The Streamlit interface was designed for a search coordinator rather than an AI specialist.
 The *Search* screen centres on a **3D terrain view** (a small Three.js component written without a build step):
 LostTrail's own 50 × 50 elevation grid is upsampled to a smooth 151 × 151 mesh and drawn with a visual-only vertical
-exaggeration, an elevation-and-slope colour palette, a low raking sun with shadows, light fog, a diorama base and
-low-poly trees on forest cells — rendering techniques adapted from the author's earlier DisasterReady project, while
+exaggeration, an elevation-and-slope colour palette, contour lines every 50 m from the real elevation, ambient
+occlusion, a low raking sun with shadows, light fog, a diorama base, instanced low-poly trees on forest cells, rock
+outcrops on cliffs, and streams and trails as smoothed lines along their real cell chains — rendering techniques adapted from the author's earlier DisasterReady project, while
 the geometry remains exactly the terrain the agent searches. The probability layer is computed in the fragment
 shader from the containment field of the current belief at 100 m cell resolution (red: smallest area holding 50 %
 of the probability; amber: the next 30 %; boundary lines on the 50 % and 80 % levels) and mixed in before lighting so
-the relief stays readable. Searched cells, team positions, their routes and the last-seen point are drawn from the
-simulation. Hovering shows a 500 m square's exact probability; clicking returns the cell to Python, where the side
+the relief stays readable. Searched cells are hatched; team positions, their routes and the last-seen point are drawn from
+the simulation, and each update animates the belief from its previous to its new state so the effect of new
+evidence is visible. Hovering shows a 500 m square's exact probability; clicking returns the cell to Python, where the side
 panel shows the square's probability, distance and bearing from the last-seen point, search coverage and change
 since the start. The view renders on demand and computes shadows once per scenario, and the application falls back
 automatically to a 2D map of the same belief (500 m squares, §4.11) when WebGL or the 3D library is unavailable.
 Beside the map, a short briefing gives one sentence on where the person most likely is, each team's assignment and
 walking time, and what changed after each advance. Users set three things (who is missing, how many teams, the
 last-seen square) and have three actions (start/pause, +30 minutes, restart). Advanced options sit in a Settings
-panel; *Evidence* presents the experiments in plain language with confidence intervals; *Method* explains the
+panel; *Evidence* presents the experiments in plain language with confidence intervals; *Past incidents* summarises
+6,779 real New York State Forest Ranger missions (2012–2025, open data) as context for planners — not used by the
+agent; 28 % of subjects were found outside the planned search area and 75 % of missions closed the same day; *Method* explains the
 reasoning with interactive examples.
 
-**Testing.** 54 automated tests cover: the Bayes update against hand-computed values, the two-pass closed form and
+**Testing.** 56 automated tests cover: the Bayes update against hand-computed values, the two-pass closed form and
 zero-detection invariance; validity of the priors; A\* optimality against Dijkstra on random grids; agreement of the
 Dijkstra travel-time field with A\*; terrain reproducibility and robustness across 120 seeds; reachability of the
 person and LKP; detection bounds; strict information hiding; deterministic simulations for every strategy and every
@@ -614,6 +618,10 @@ probability; amber: the next 30 %), the last-seen point, teams with their first 
 
 <p class="caption">A8. The 2D map of the same belief (500 m squares with exact percentages), used offline or without WebGL.</p>
 
+![Past incidents](../screenshots/09_past_incidents.png)
+
+<p class="caption">A9. Past incidents: real NYS Forest Ranger missions (open data), shown as context only.</p>
+
 ## 13. Appendix B — How to Run
 
 ```
@@ -624,7 +632,7 @@ python -m venv .venv
 pip install -r requirements.txt
 
 streamlit run app.py                       dashboard at http://localhost:8501
-python -m pytest -q                        54 tests
+python -m pytest -q                        56 tests
 python -m experiments.run_experiments      all suites (~9 min on a multi-core machine)
 python -m experiments.analyse              statistics and figures in results/
 ```
