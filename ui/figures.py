@@ -215,8 +215,9 @@ def ablation_chart(summary, height=250):
                            [t["mcnemar_p"] for t in tests], height, "fewer people found per 100 searches without it")
 
 
-HIST_LABELS = {"history_10": "10 relevant past incidents", "history_50": "50 relevant past incidents",
-               "history_200": "200 relevant past incidents", "misleading_50": "50 incidents from the wrong population"}
+HIST_LABELS = {"history_10": "10 simulated records (true behaviour)", "history_50": "50 simulated records (true behaviour)",
+               "history_200": "200 simulated records (true behaviour)",
+               "misleading_50": "50 simulated records (wrong population)"}
 
 
 def history_chart(hist, height=230):

@@ -533,7 +533,7 @@ of the true location — sit in a Settings panel. *Evidence* presents the experi
 confidence intervals; *Method* explains the reasoning with interactive examples; a closed "Technical details"
 section exposes POS, entropy, containment areas and the utility table for expert users.
 
-**Testing.** 48 automated tests cover: the Bayes update against hand-computed values, the two-pass closed form and
+**Testing.** 52 automated tests cover: the Bayes update against hand-computed values, the two-pass closed form and
 zero-detection invariance; validity of the priors; A\* optimality against Dijkstra on random grids; agreement of the
 Dijkstra travel-time field with A\*; terrain reproducibility and robustness across 120 seeds; reachability of the
 person and LKP; detection bounds; strict information hiding; deterministic simulations for every strategy and every
@@ -614,7 +614,7 @@ python -m venv .venv
 pip install -r requirements.txt
 
 streamlit run app.py                       dashboard at http://localhost:8501
-python -m pytest -q                        48 tests
+python -m pytest -q                        52 tests
 python -m experiments.run_experiments      all suites (~9 min on a multi-core machine)
 python -m experiments.analyse              statistics and figures in results/
 ```

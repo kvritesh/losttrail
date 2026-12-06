@@ -75,7 +75,7 @@ pip install -r requirements.txt
 | Task | Command |
 |---|---|
 | Launch the dashboard (http://localhost:8501) | `streamlit run app.py` |
-| Run the 48 tests | `python -m pytest -q` |
+| Run the 52 tests | `python -m pytest -q` |
 | Re-run all experiments (~9 min with 24 processes) | `python -m experiments.run_experiments` |
 | Only one suite | `python -m experiments.run_experiments --suite main` (`ablation`, `sensitivity`, `history`, `dev`) |
 | Calibration of the starting map | `python -m experiments.calibration` |
@@ -115,23 +115,26 @@ not in the way.
 
 ## Historical incident records
 
-We looked for public records of previous incidents with both the last-seen point and the found location
-(details and sources in [`docs/historical_data.md`](docs/historical_data.md)):
+Records of earlier cases (where people were last seen and where they were found) could improve the starting map.
+LostTrail keeps three kinds of records strictly apart:
 
-* **ISRID** (the international lost-person database) is not publicly downloadable.
-* **New York State** publishes [Forest Ranger search-and-rescue missions](https://data.ny.gov/d/u6hu-h7p5)
-  (6,779 incidents, 2012–2025) with found coordinates — but the last-seen point only as a place name, so distance
-  travelled cannot be computed. In that data 28 % of subjects were found outside the planned search area.
+| Kind | Status in LostTrail |
+|---|---|
+| **Real public records** | **Not used.** ISRID, the international lost-person database, is not publicly downloadable. New York State publishes [Forest Ranger search-and-rescue missions](https://data.ny.gov/d/u6hu-h7p5) (6,779 incidents, 2012–2025) with found coordinates, but the last-seen point only as a place name, so distance travelled cannot be computed (28 % of those subjects were found outside the planned search area). LostTrail's terrain is synthetic, so no real records apply to it. |
+| **Synthetic demo records** | 42 invented cases in `data/incidents/synthetic_demo.csv`, used only to demonstrate the feature. Labelled "synthetic — not real incidents" everywhere they appear. |
+| **Your own records** | A team can upload a CSV (`data/incidents/TEMPLATE.csv`). LostTrail uses only the distance travelled, cannot verify the records (they count as verified only if the file says so), and caps their influence. |
 
-LostTrail's terrain is synthetic, so no real records apply to it. The layer therefore accepts a team's own CSV
-(`data/incidents/TEMPLATE.csv`), ships with a **clearly labelled synthetic demo set**, and is **off by default**.
-Records shape the starting map through a shrinkage-weighted mixture, `P0 = (1 − w)·P_model + w·P_hist`,
-`w = w_max · n/(n+20)`, so a few records cannot dominate.
+Records shape the starting map through a shrinkage-weighted mixture, `P0 = (1 − w)·P_model + w·P_hist` with
+`w = w_max · n/(n+20)`, so a few records cannot dominate. The layer is **off by default**.
 
-In a simulation study (300 held-out scenarios, person behaving differently from the model), relevant records made
-the starting map better calibrated (person inside the red squares 47 % vs 40 % of the time; ideal 50 %) but did
-**not** help teams find people sooner (200 records: −3.7 pp, 95 % CI −6.7 to −1.0). A more accurate map is not
-automatically a better plan when only three teams have eight hours.
+**What the tests showed (simulation, 300 held-out scenarios, person behaving differently from the model):**
+
+* ✓ **Better calibrated map.** With records reflecting true behaviour, the person was inside the red squares 47 % of
+  the time instead of 40 % (a perfectly calibrated map gives 50 %).
+* ✗ **No improvement in finding people.** No variant found more people; with 200 records success fell by 3.7 points
+  (95 % CI −6.7 to −1.0) because the likely area spread beyond what three teams can cover in eight hours.
+
+Details and sources: [`docs/historical_data.md`](docs/historical_data.md).
 
 ## Project structure
 
@@ -140,7 +143,7 @@ losttrail/        config, terrain, pathfinding (A*, Dijkstra), belief (prior, Ba
                   regions (500 m squares, priority classes), history (historical-records prior)
 experiments/      run_experiments.py (parallel paired suites), analyse.py (statistics, bootstrap CIs, figures)
 results/          raw per-episode CSVs (incl. dev tuning runs), summary.json/.md, run_meta.json, figures/
-tests/            48 pytest tests (agent, statistics, segments, historical prior, UI helpers)
+tests/            52 pytest tests (agent, statistics, segments, historical prior, UI helpers)
 app.py            Streamlit console (tabs and layout)
 ui/               theme tokens + CSS, plain-language components, map and evidence figures
 data/incidents/   import template and the synthetic demonstration records

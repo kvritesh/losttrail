@@ -155,3 +155,38 @@ def test_evidence_figures_use_saved_results():
         assert len(hist.data[0].x) == 4
     figs.sensitivity_chart(pd.read_csv(RESULTS / "sensitivity.csv"))
     figs.detection_curves(pd.read_csv(RESULTS / "experiment_A.csv"))
+
+
+def test_record_types_are_unmistakable():
+    from losttrail.history import HistorySummary
+    s = HistorySummary(n_records=42, n_used=24, n_verified=0, weight=0.2, median_km=1.8)
+    demo = ui.history_note(s, "the synthetic demonstration set", "demo")
+    assert "Synthetic demo data" in demo and "not real incidents" in demo and "did not help" in demo
+    up = ui.history_note(HistorySummary(n_used=10, n_verified=4, weight=0.1, median_km=2.0), "mine.csv", "upload")
+    assert "Your uploaded records" in up and "4 of 10" in up and "cannot check" in up
+    assert "No file uploaded yet" in ui.history_note(None, "", "upload", waiting_for_file=True)
+    assert ui.history_note(None, "", "off") == ""
+    kinds = ui.record_kinds()
+    assert all(k in kinds for k in ("Real public records", "Synthetic demo records", "Your own records", "Not used"))
+
+
+def test_history_findings_state_both_results():
+    summary = json.loads((RESULTS / "summary.json").read_text(encoding="utf-8"))
+    calib = json.loads((RESULTS / "calibration.json").read_text(encoding="utf-8"))
+    text = ui.history_findings(calib, summary["history"], 3)
+    assert "more accurate" in text and "did not find people sooner" in text
+    assert f"{calib['history_200']['person_in_high_priority'] * 100:.0f} %" in text
+
+
+def test_last_seen_square_explained(sim):
+    rows = figs.segment_table(sim)
+    assert "last-seen square" in ui.square_detail(rows[0], is_lkp=True)
+    assert "last-seen square" not in ui.square_detail(rows[0])
+
+
+def test_history_note_counts_are_consistent():
+    from losttrail.history import HistorySummary
+    note = ui.history_note(HistorySummary(n_records=42, n_used=24, weight=0.16, median_km=1.8), "demo", "demo")
+    assert "24 of 42 records used" in note
+    pooled = ui.history_note(HistorySummary(n_records=5, n_used=5, pooled=True, weight=0.1, median_km=1.0), "f", "upload")
+    assert "All 5 records used" in pooled

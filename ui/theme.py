@@ -75,6 +75,18 @@ div[data-baseweb="select"] > div, [data-testid="stNumberInputContainer"] {{ back
 .lt-callout {{ border-left: 3px solid {C['medium']}; background: #FBF6EC; padding: 9px 12px; font-size: .84rem;
     color: {C['ink']}; border-radius: 0 6px 6px 0; margin: 8px 0; }}
 .lt-callout.warn {{ border-color: {C['red']}; background: #FBEFEC; }}
+.lt-badge {{ display: inline-block; font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    background: {C['navy']}; color: #fff; padding: 2px 7px; border-radius: 4px; margin-right: 6px; }}
+.lt-badge.warn {{ background: {C['red']}; }}
+.lt-kinds {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin: 8px 0 14px; }}
+.lt-kind {{ border-top: 3px solid {C['line_hi']}; padding-top: 10px; }}
+.lt-kind:nth-child(2) {{ border-color: {C['red']}; }}
+.lt-kind:nth-child(3) {{ border-color: {C['navy']}; }}
+.lt-kind .t {{ font-weight: 700; color: {C['ink']}; }}
+.lt-kind .s {{ font-size: .76rem; text-transform: uppercase; letter-spacing: .07em; color: {C['faint']}; font-weight: 700;
+    margin: 2px 0 6px; }}
+.lt-kind .d {{ font-size: .86rem; color: {C['muted']}; line-height: 1.5; }}
+@media (max-width: 1100px) {{ .lt-kinds {{ grid-template-columns: 1fr; }} }}
 .lt-section {{ margin: 22px 0 8px; }}
 .lt-section .t {{ font-size: 1.2rem; font-weight: 700; color: {C['ink']}; }}
 .lt-section .d {{ font-size: .92rem; color: {C['muted']}; margin-top: 4px; max-width: 960px; line-height: 1.55; }}

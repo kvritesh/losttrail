@@ -122,7 +122,7 @@ def what_changed(before, sim):
         <span class="lt-ref">{ref(*hi)}</span> (now {after['seg'][hi] * 100:.1f} %).</div>""")
 
 
-def square_detail(row):
+def square_detail(row, is_lkp=False):
     cls = ["Low", "Medium", "High"][row["cls"]]
     change = row["p"] - row["p0"]
     trend = "unchanged" if abs(change) < 0.0005 else (f"up {change * 100:.1f} points" if change > 0
@@ -131,7 +131,11 @@ def square_detail(row):
         <b>{row['p'] * 100:.1f} %</b> chance · {cls} priority</div>
         <div class="lt-sub">{row['dist_km']:.1f} km {row['dir']} of the last-seen point · {row['forest'] * 100:.0f} %
         woodland · {row['searched'] * 100:.0f} % already searched · {trend} since the search began
-        (was {row['p0'] * 100:.1f} %).</div>""")
+        (was {row['p0'] * 100:.1f} %).{LKP_NOTE if is_lkp else ""}</div>""")
+
+
+LKP_NOTE = (" <br>This is the last-seen square. Its chance is modest because people rarely stay exactly where they "
+            "were last seen; the model spreads the probability outwards.")
 
 
 def legend(style):
@@ -175,17 +179,73 @@ def verdict(sa, sb):
     return "Neither found the person within the search time in this scenario."
 
 
-def history_note(summary, dataset_label, synthetic):
-    if summary is None:
+HIST_OPTIONS = {"off": "None — use the behaviour model only",
+                "demo": "Synthetic demo records — invented, not real incidents",
+                "upload": "My own records — upload a CSV file"}
+FINDING = ("In our tests, records like these made the starting map better calibrated but did not help teams "
+           "find people sooner.")
+
+
+def history_note(summary, label, mode, waiting_for_file=False):
+    """Side-panel note whenever historical records are switched on. The record type is always named first."""
+    if mode == "off":
         return ""
-    if summary.n_used == 0:
-        return '<div class="lt-callout warn">Historical records: none usable — the map uses the behaviour model only.</div>'
-    kind = ("<b>synthetic demonstration records, not real incidents</b>" if synthetic
-            else f"{summary.n_verified} of {summary.n_used} marked verified")
-    pooled = " (all profiles pooled)" if summary.pooled else ""
-    return _md(f"""<div class="lt-callout{' warn' if synthetic else ''}">Historical records: {summary.n_used}
-        incidents{pooled} from {escape(dataset_label)} — {kind}. Median distance travelled {summary.median_km:.1f} km.
-        They shape <b>{summary.weight * 100:.0f} %</b> of the starting map; the rest comes from the behaviour model.</div>""")
+    if waiting_for_file:
+        return ('<div class="lt-callout"><span class="lt-badge">Your records</span> No file uploaded yet — open '
+                'Settings to upload a CSV. Until then the map uses the behaviour model only.</div>')
+    if summary is None or summary.n_used == 0:
+        return ('<div class="lt-callout warn">Historical records: none usable — the map uses the behaviour model '
+                'only.</div>')
+    used = (f"All {summary.n_used} records used (too few matched this profile)" if summary.pooled else
+            f"{summary.n_used} of {summary.n_records} records used (those matching this profile)")
+    if mode == "demo":
+        head = '<span class="lt-badge warn">Synthetic demo data</span> These records were invented to demonstrate ' \
+               'the feature. <b>They are not real incidents.</b>'
+    else:
+        head = (f'<span class="lt-badge">Your uploaded records</span> {escape(label)}: {summary.n_verified} of '
+                f'{summary.n_used} marked verified by you — LostTrail cannot check them.')
+    return _md(f"""<div class="lt-callout{' warn' if mode == 'demo' else ''}">{head}<br>{used};
+        median distance travelled {summary.median_km:.1f} km. They shape <b>{summary.weight * 100:.0f} %</b> of the
+        starting map; the rest comes from the behaviour model. {FINDING}</div>""")
+
+
+def record_kinds():
+    cards = [
+        ("Real public records", "Not used on this map",
+         'The international lost-person database (ISRID, <a href="https://dbs-sar.com/SAR_Research/ISRID.htm">dbS '
+         'Productions</a>) is not public. New York State publishes <a href="https://data.ny.gov/d/u6hu-h7p5">Forest '
+         'Ranger search-and-rescue missions</a> (6,779 cases, 2012–2025) with found locations, but the last-seen point '
+         'only as a place name, so distance travelled cannot be worked out. In that data 28 % of people were found '
+         'outside the planned search area. LostTrail\'s terrain is synthetic, so no real records apply to it.'),
+        ("Synthetic demo records", "Invented for demonstration",
+         "42 made-up cases that show how the feature works. They are labelled as not real wherever they appear "
+         "and are never presented as evidence."),
+        ("Your own records", "Uploaded CSV",
+         "A team can upload its own past cases (last-seen and found coordinates, or distance travelled). LostTrail "
+         "uses only the distance travelled, cannot verify the records, and limits how much they can change the map."),
+    ]
+    out = "".join(f'<div class="lt-kind"><div class="t">{t}</div><div class="s">{s_}</div><div class="d">{d}</div></div>'
+                  for t, s_, d in cards)
+    return f'<div class="lt-kinds">{out}</div>'
+
+
+def history_findings(calib, hist, n_teams):
+    tests = {t["b"]: t for t in hist["tests"]}
+    worst = tests["history_200"]
+    changes = [-t["success_diff"] * 100 for t in hist["tests"]]
+    return _md(f"""<div class="lt-sub"><b>What our tests showed</b></div>
+        <div class="lt-sub" style="margin-top:6px"><b>✓ The starting map became more accurate.</b> With 200 simulated
+        records reflecting how people really behaved, the person was inside the red squares
+        {calib['history_200']['person_in_high_priority'] * 100:.0f} % of the time, against
+        {calib['model_only']['person_in_high_priority'] * 100:.0f} % without them (a perfectly calibrated map would
+        give 50 %).</div>
+        <div class="lt-sub" style="margin-top:6px"><b>✗ Teams did not find people sooner.</b> Every variant found
+        the same number of people or fewer ({min(changes):+.1f} to {max(changes):+.1f} per 100 searches); with 200
+        records the drop was clear ({-worst['success_diff'] * 100:.1f}, 95 % CI {-worst['success_diff_ci'][1] * 100:.1f}
+        to {-worst['success_diff_ci'][0] * 100:.1f}). The likely area spread further than {n_teams} teams can cover
+        in the time available.</div>
+        <div class="lt-note" style="margin-top:8px">That is why historical records are optional, capped and off by
+        default.</div>""")
 
 
 def technical_details(sim):

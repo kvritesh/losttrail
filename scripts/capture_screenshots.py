@@ -84,7 +84,7 @@ def main():
         page.evaluate("document.querySelector('[data-testid=stPopoverButton]').click()")
         page.wait_for_timeout(1500)
         page.evaluate("""() => { const l = [...document.querySelectorAll('label')]
-            .find(e => e.innerText.includes('Demo set (synthetic)')); if (l) l.click(); }""")
+            .find(e => e.innerText.includes('Synthetic demo records')); if (l) l.click(); }""")
         settle(page, 2500)
         page.screenshot(path=out / "05_settings_history.png")
         browser.close()

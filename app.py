@@ -92,7 +92,7 @@ def get_mission():
         sim = Simulation(sc, ss.strategy, cfg, prior=prior)
         for i in range(cfg.n_teams):
             sim.agent.plan(i)  # show the first assignments before anyone moves
-        ss.sim, ss.hist, ss.hist_error = sim, (hsum, label, synthetic), error
+        ss.sim, ss.hist, ss.hist_error = sim, (hsum, label, ss.hist_mode), error
         ss.mission_key, ss.snap, ss.playing = key, None, False
     return ss.sim
 
@@ -110,13 +110,20 @@ with top_r.popover("Settings", icon=":material/tune:", use_container_width=True)
     st.radio("Map detail", ["priority", "detailed"], key="map_style", horizontal=True,
              format_func={"priority": "Priority squares", "detailed": "Detailed probability"}.get)
     st.markdown("**Historical incident records**")
-    st.radio("Use past incidents to shape the starting map", ["off", "demo", "upload"], key="hist_mode",
-             format_func={"off": "Off", "demo": "Demo set (synthetic)", "upload": "Upload CSV"}.get)
+    st.radio("Which past incidents should shape the starting map?", list(ui.HIST_OPTIONS), key="hist_mode",
+             format_func=ui.HIST_OPTIONS.get)
+    st.caption("**Real public records** cannot be used on this map: the public data we found does not record where "
+               "people were last seen as coordinates, and this map is synthetic. Details on the Evidence tab.")
     if ss.hist_mode == "upload":
-        st.file_uploader("Incident records (see data/incidents/TEMPLATE.csv)", type="csv", key="hist_file")
+        st.file_uploader("Your incident records (CSV, format in data/incidents/TEMPLATE.csv)", type="csv",
+                         key="hist_file")
+        st.caption("LostTrail cannot check uploaded records. They count as verified only if your file marks them so.")
     st.slider("Maximum influence of historical records", 0.0, 0.5, key="hist_w", step=0.05,
+              disabled=ss.hist_mode == "off",
               help="Upper limit on the share of the starting map that comes from past incidents. The actual share "
                    "shrinks when there are few records: w = max × n / (n + 20).")
+    st.caption("Tested result: in simulation, records matching real behaviour made the starting map better calibrated "
+               "but did not help teams find people sooner — so this is off by default.")
     st.markdown("**Simulation**")
     st.slider("Search time available (hours)", 2, 12, key="hours")
     st.selectbox("Planning method", list(NAMES), key="strategy", format_func=NAMES.get,
@@ -188,7 +195,7 @@ with tab_search:
             html(ui.assignments(sim))
             if selected in rows:
                 html('<div class="lt-h">Selected square</div>')
-                html(ui.square_detail(rows[selected]))
+                html(ui.square_detail(rows[selected], is_lkp=segment_of(sim.scenario.terrain.lkp) == selected))
                 if st.button(f"Mark {rows[selected]['ref']} as the last-seen location", icon=":material/place:",
                              use_container_width=True, help="Moves the last-seen point to this square and restarts"):
                     ss.lkp_override = segment_center(selected)
@@ -198,11 +205,11 @@ with tab_search:
                 if st.button("Back to the reported last-seen location", use_container_width=True):
                     ss.lkp_override = None
                     st.rerun()
-            hsum, label, synthetic = ss.hist
+            hsum, label, mode = ss.hist
             if ss.get("hist_error"):
                 html(f'<div class="lt-callout warn">Could not read {label}: {ss.hist_error}. '
                      f'Using the behaviour model only.</div>')
-            html(ui.history_note(hsum, label, synthetic))
+            html(ui.history_note(hsum, label, mode, waiting_for_file=mode == "upload" and ss.get("hist_file") is None))
             with st.expander("Technical details"):
                 html(ui.technical_details(sim))
         with left:
@@ -265,28 +272,18 @@ with tab_evidence:
         if "history" in summary:
             h = summary["history"]
             html(ui.section("Can past incidents help?",
-                            "We looked for public records of previous missing-person incidents (where people were last "
-                            "seen and where they were found) and tested what such records would add."))
+                            "Records of earlier missing-person cases (where people were last seen and where they were "
+                            "found) could, in principle, improve the starting map. Three kinds of records are involved, "
+                            "and they are never mixed up:"))
+            html(ui.record_kinds())
             h1, h2 = st.columns([1.3, 1], gap="large")
-            with h2:
-                html(f"""<div class="lt-sub"><b>What real data exists.</b> The international lost-person database
-                    (ISRID, <a href="https://dbs-sar.com/SAR_Research/ISRID.htm">dbS Productions</a>) is not publicly
-                    downloadable. New York State publishes
-                    <a href="https://data.ny.gov/d/u6hu-h7p5">Forest Ranger search-and-rescue missions</a>: 6,779
-                    incidents (Jan 2012 – Dec 2025) with found locations, but the last-seen point is given only as a
-                    place name, so distance travelled cannot be computed. In that data 28 % of people were found
-                    outside the planned search area. LostTrail's map is synthetic, so no real records apply to it.</div>""")
-                html(f"""<div class="lt-sub" style="margin-top:10px"><b>What the simulation shows.</b> Records that
-                    match how people really behave make the starting map more honest — the person fell inside the red
-                    squares {calib['history_200']['person_in_high_priority'] * 100:.0f} % of the time instead of
-                    {calib['model_only']['person_in_high_priority'] * 100:.0f} % (ideal: 50 %). But they did not help
-                    teams find people sooner: the likely area grows beyond what {meta['config']['n_teams']} teams can
-                    cover in time. Historical records are therefore off by default and capped.</div>"""
-                     if calib else "")
             with h1:
                 chart(figs.history_chart(h), "ev_hist")
-                html(f'<div class="lt-note">Simulation study, {h["n"]} searches, person behaving differently from the '
-                     f'model. Records are simulated, never presented as real incidents.</div>')
+                html(f'<div class="lt-note">Simulation study on {h["n"]} searches in which the person behaved '
+                     f'differently from the model. All records in this test were generated by the simulator.</div>')
+            with h2:
+                if calib:
+                    html(ui.history_findings(calib, h, meta["config"]["n_teams"]))
 
         html(ui.section("Try it on the current scenario",
                         "Run LostTrail and a fixed search pattern on the scenario shown on the Search tab."))
