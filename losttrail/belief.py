@@ -41,9 +41,15 @@ def build_prior(terrain, profile: Profile, use_terrain: bool = True):
 class BeliefMap:
     """The agent's belief state: P(person in cell c | all searches so far)."""
 
-    def __init__(self, prior):
+    def __init__(self, prior, outside=0.0):
+        """`outside` (opt-in, real-terrain missions): probability that the person is beyond the mapped area.
+        The cells then hold 1 - outside; searching inside makes `outside` grow by Bayes' rule like any unsearched
+        cell. outside = 0 reproduces the original model exactly."""
         self.p = np.array(prior, dtype=np.float64)
         self.p /= self.p.sum()
+        self.outside = float(outside)
+        if self.outside > 0:
+            self.p *= 1.0 - self.outside
         self.log_not_found = 0.0  # log P(no detection so far), under the agent's model
 
     def update_not_found(self, cell, pd):
@@ -52,7 +58,13 @@ class BeliefMap:
         """
         denom = 1.0 - self.p[cell] * pd
         self.p[cell] *= (1.0 - pd)
-        self.p /= self.p.sum()  # equals division by denom; renormalising also fixes drift
+        if self.outside > 0:
+            self.outside /= denom
+            total = self.p.sum() / denom + self.outside
+            self.p /= denom * total          # division by denom, renormalised (with the outside share) against drift
+            self.outside /= total
+        else:
+            self.p /= self.p.sum()  # equals division by denom; renormalising also fixes drift
         self.log_not_found += math.log(denom)
 
     @property

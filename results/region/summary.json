@@ -1,0 +1,121 @@
+{
+ "n_scenarios": 300,
+ "master_seed": 2026,
+ "runtime_s": 202.7,
+ "experiments": {
+  "R1": {
+   "found": {
+    "bayesian": 0.3466666666666667,
+    "expanding_square": 0.12666666666666668,
+    "lawnmower": 0.03666666666666667
+   },
+   "median_time_found_min": {
+    "bayesian": 261.11971860191323,
+    "expanding_square": 261.11971860191323,
+    "lawnmower": 95.0433544441926
+   },
+   "comparisons": [
+    {
+     "a": "bayesian",
+     "b": "expanding_square",
+     "diff_pp": 22.0,
+     "ci_pp": [
+      17.0,
+      27.333333333333332
+     ],
+     "a_only": 70,
+     "b_only": 4,
+     "mcnemar_p": 1.2898469490022716e-16
+    },
+    {
+     "a": "bayesian",
+     "b": "lawnmower",
+     "diff_pp": 31.0,
+     "ci_pp": [
+      25.666666666666664,
+      36.666666666666664
+     ],
+     "a_only": 96,
+     "b_only": 3,
+     "mcnemar_p": 5.105507778590388e-25
+    }
+   ]
+  },
+  "R2a": {
+   "found": {
+    "v3": 0.47333333333333333,
+    "v2": 0.39666666666666667,
+    "expanding_square": 0.26
+   },
+   "median_time_found_min": {
+    "v3": 296.67231045800395,
+    "v2": 287.4483107205834,
+    "expanding_square": 276.7606234254206
+   },
+   "comparisons": [
+    {
+     "a": "v3",
+     "b": "v2",
+     "diff_pp": 7.666666666666666,
+     "ci_pp": [
+      3.0,
+      12.0
+     ],
+     "a_only": 36,
+     "b_only": 13,
+     "mcnemar_p": 0.001402688503695515
+    },
+    {
+     "a": "v3",
+     "b": "expanding_square",
+     "diff_pp": 21.333333333333336,
+     "ci_pp": [
+      16.0,
+      26.666666666666668
+     ],
+     "a_only": 74,
+     "b_only": 10,
+     "mcnemar_p": 3.2856922591567363e-13
+    }
+   ]
+  },
+  "R2b": {
+   "found": {
+    "v3": 0.4166666666666667,
+    "v2": 0.37,
+    "expanding_square": 0.26666666666666666
+   },
+   "median_time_found_min": {
+    "v3": 294.88030381897437,
+    "v2": 302.9725474258267,
+    "expanding_square": 283.4584020642351
+   },
+   "comparisons": [
+    {
+     "a": "v3",
+     "b": "v2",
+     "diff_pp": 4.666666666666667,
+     "ci_pp": [
+      0.33333333333333337,
+      9.0
+     ],
+     "a_only": 29,
+     "b_only": 15,
+     "mcnemar_p": 0.048766765904474596
+    },
+    {
+     "a": "v3",
+     "b": "expanding_square",
+     "diff_pp": 15.0,
+     "ci_pp": [
+      9.666666666666666,
+      20.666666666666668
+     ],
+     "a_only": 59,
+     "b_only": 14,
+     "mcnemar_p": 1.0136448982171495e-07
+    }
+   ]
+  }
+ }
+}

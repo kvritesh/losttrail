@@ -17,17 +17,18 @@ from .pathfinding import astar, travel_times
 class Agent:
     name = "agent"
 
-    def __init__(self, terrain, prior, cfg):
+    def __init__(self, terrain, prior, cfg, outside=0.0):
         self.terrain = terrain
         self.cfg = cfg
         n = cfg.n_teams
         # Every agent keeps the same belief tracker so POS/entropy are comparable;
-        # only the Bayesian agent uses it to decide.
-        self.belief = BeliefMap(prior)
+        # only the Bayesian agent uses it to decide. `outside` (opt-in): probability beyond the mapped area.
+        self.belief = BeliefMap(prior, outside)
         self.pos = [terrain.base] * n
         self.paths = [[] for _ in range(n)]   # remaining cells of each team's plan
         self.targets = [None] * n
         self.last_decision = None
+        self.decisions = {}   # team -> the ranked candidates of its latest decision (for explanations only)
         self.visited = set()
 
     def observe(self, team, percept):
@@ -111,6 +112,7 @@ class BayesianSearchAgent(Agent):
         else:
             candidates.sort(key=lambda d: (-d["U"], d["T"]))
         self.last_decision = candidates
+        self.decisions[team] = candidates
         if not candidates or candidates[0]["gain"] / candidates[0]["T"] < cfg.utility_eps:
             return None
         return candidates[0]["cell"]
@@ -120,8 +122,8 @@ class _OrderedSweepAgent(Agent):
     """Each team visits cells from its own fixed list, skipping cells already searched or
     claimed; a team that finishes its list helps with the others'."""
 
-    def __init__(self, terrain, prior, cfg):
-        super().__init__(terrain, prior, cfg)
+    def __init__(self, terrain, prior, cfg, outside=0.0):
+        super().__init__(terrain, prior, cfg, outside)
         self.lists = [[c for c in lst if terrain.reachable[c]] for lst in self.make_lists()]
         self.n_reachable = int(terrain.reachable.sum())
 

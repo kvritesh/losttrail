@@ -26,6 +26,7 @@ class Scenario:
     person: tuple
     prior: np.ndarray
     det_seed: int
+    outside: float = 0.0      # opt-in: the agent's prior probability that the person is beyond the mapped area
 
 
 def make_scenario(seed: int, profile: str = "hiker", mismatch: float = 0.0,
@@ -91,7 +92,7 @@ class Simulation:
             prior = scenario.prior if cfg.prior_terrain else \
                 build_prior(scenario.terrain, PROFILES[scenario.profile], use_terrain=False)
         self.prior = prior
-        self.agent = AGENTS[agent_name](scenario.terrain, prior, cfg)
+        self.agent = AGENTS[agent_name](scenario.terrain, prior, cfg, outside=scenario.outside)
         self.active = [True] * cfg.n_teams
         self.outcome = None
         self.found_time = None

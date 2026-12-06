@@ -3,9 +3,12 @@
     streamlit run app.py --server.port 8517      # in another terminal
     python scripts/check_ui.py
 
-Checks every Search action in the 3D component, page navigation, the manual 2D views, that settings keep their
-values across page changes, the automatic 2D fallback when the 3D library cannot load, several laptop window sizes
-and browser console errors. Exit code 1 if any fail.
+v3 Mission page (real terrain): landing, place search, demonstration mission, cell explanations, +30 min,
+play/pause, every rail tab, 3D, edit and recompute, choosing a new last-seen point, navigation, laptop sizes, and
+that it works with every internet request blocked (offline demo).
+v2 Benchmark page (synthetic terrain): every Search action in the 3D component, page navigation, the manual 2D views,
+settings persistence across page changes, the automatic 2D fallback, window sizes and console errors.
+Exit code 1 if any check fails.
 """
 import sys
 
@@ -29,13 +32,103 @@ def exceptions(page):
     return page.locator("[data-testid='stException']").count()
 
 
+def go(page, label):
+    """Open a page: through the top bar, or through the mission map's rail when the full-screen map hides the bar."""
+    bar = page.locator(".st-key-topbar")
+    if bar.is_visible():
+        bar.get_by_text(label, exact=True).click()
+    else:
+        page.frame_locator("iframe").first.locator(f".ri[data-nav={label}]").click()
+    settle(page, 3000)
+
+
+def mapframe(page):
+    return next(f for f in page.frames if "losttrail_mapview" in f.url)
+
+
+def mission(browser, offline=False):
+    page = browser.new_page(viewport={"width": 1600, "height": 1000})
+    errors = []
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    if offline:      # block everything that is not this app: CDNs, fonts, tiles, APIs
+        page.route("**/*", lambda r: r.continue_() if r.request.url.startswith("http://localhost") else r.abort())
+    page.goto(URL)
+    settle(page, 14000)
+    fr = page.frame_locator("iframe").first
+    tag = "Offline: " if offline else "Mission: "
+    check(tag + "map-first landing with the last-seen question", fr.locator("#landing").is_visible()
+          and "last seen" in fr.locator("#landing").inner_text())
+    if offline:
+        fr.locator("#demo").click(); settle(page, 3000)
+        st = mapframe(page).evaluate("S && S.p ? S.p.length : 0")
+        check("Offline: demonstration mission computes and draws without internet", st == 75 * 75 and exceptions(page) == 0)
+        errors = [e for e in errors if "net::ERR_FAILED" not in e and "Failed to load resource" not in e]
+        check("Offline: no errors from the app itself", not errors, "; ".join(e[:90] for e in errors[:3]))
+        page.close()
+        return
+    fr.locator("#q").fill("triund"); page.wait_for_timeout(400)
+    check(tag + "place search suggests real named places", fr.locator("#sugg button").count() >= 1,
+          ", ".join(t.split("\n")[0] for t in fr.locator("#sugg button").all_inner_texts()[:3]))
+    fr.locator("#q").fill("")
+    fr.locator("#demo").click(); settle(page, 3000)
+    head = fr.locator("#p-head").inner_text()
+    check(tag + "demonstration mission loads", "SEARCHING" in head.upper() and fr.locator(".card.next").count() == 1, head.split("\n")[0])
+    S = mapframe(page).evaluate("({n: S.p.length, red: S.cls.filter(c => c === 2).length, sum: S.p.reduce((a, b) => a + b, 0), out: S.summary.outside})")
+    check(tag + "probability grid is a distribution from Python", S["n"] == 5625 and S["red"] > 0
+          and abs(S["sum"] + S["out"] - 1) < 1e-3, f"cells={S['n']}, red={S['red']}, sum+outside={S['sum'] + S['out']:.4f}")
+    box = fr.locator("#map").bounding_box()
+    page.mouse.move(box["x"] + box["width"] * 0.55, box["y"] + box["height"] * 0.45); page.wait_for_timeout(500)
+    page.mouse.click(box["x"] + box["width"] * 0.55, box["y"] + box["height"] * 0.45); settle(page, 2500)
+    body = fr.locator("#p-body").inner_text()
+    check(tag + "clicking a cell explains its probability", "WHY THIS PROBABILITY" in body.upper()
+          and fr.locator(".factors li").count() >= 2, f"{fr.locator('.factors li').count()} factors")
+    fr.locator("#b-unsel").click(); settle(page, 2000)
+    fr.locator("#b-adv").click(); settle(page, 2500)
+    check(tag + "+30 min advances the mission clock", fr.locator(".clock").inner_text().startswith("0:3"), fr.locator(".clock").inner_text())
+    fr.locator("#b-play").click(); page.wait_for_timeout(4000)
+    fr.locator("#b-play").click(); settle(page, 2000)
+    c1 = fr.locator(".clock").inner_text(); page.wait_for_timeout(1500)
+    check(tag + "start and pause", fr.locator("#b-play").inner_text().strip() == "Continue" and c1 == fr.locator(".clock").inner_text(), c1)
+    for t, word in (("person", "WHAT THESE INPUTS DO"), ("conditions", "SUNSET"), ("teams", "TEAM ASSIGNMENTS"),
+                    ("reasoning", "DECISION RULE"), ("data", "WHAT IS REAL"), ("overview", "WHERE THE PERSON")):
+        fr.locator(f".ri[data-tab={t}]").click(); page.wait_for_timeout(500)
+        check(tag + f"rail tab '{t}'", word in fr.locator("#p-body").inner_text().upper())
+    fr.locator("#d3").click(); page.wait_for_timeout(2500)
+    check(tag + "3D terrain toggles on", "on" in (fr.locator("#d3").get_attribute("class") or ""))
+    fr.locator("#d3").click(); page.wait_for_timeout(1200)
+    fr.locator("#b-edit").click(); settle(page, 2000)
+    fr.locator(".seg[data-f=weather] button", has_text="Snow").click()
+    fr.locator("#b-compute").click(); settle(page, 3000)
+    check(tag + "edit and recompute with new inputs", "snow" in fr.locator("#p-head").inner_text())
+    fr.locator("#b-new").click(); settle(page, 2000)
+    fr.locator("#pick").click(); page.wait_for_timeout(500)
+    page.mouse.click(box["x"] + box["width"] * 0.45, box["y"] + box["height"] * 0.55); settle(page, 2500)
+    check(tag + "choose a last-seen point on the map", "Last seen in square" in fr.locator("#p-head").inner_text())
+    fr.locator("#b-compute").click(); settle(page, 3000)
+    go(page, "Evidence")
+    check(tag + "rail navigation to Evidence", page.locator(".st-key-topbar").is_visible() and exceptions(page) == 0)
+    go(page, "Mission")
+    page.wait_for_timeout(3000)
+    check(tag + "returning keeps the mission", "SEARCHING" in page.frame_locator("iframe").first.locator("#p-head").inner_text().upper())
+    for w, h in ((1280, 720), (1366, 768), (1920, 1080)):
+        page.set_viewport_size({"width": w, "height": h}); page.wait_for_timeout(2500)
+        f = page.frame_locator("iframe").first.locator("#p-foot").bounding_box()
+        check(tag + f"{w}x{h}: mission controls visible", f is not None and f["y"] + f["height"] <= h + 1)
+    errors = [e for e in errors if "favicon" not in e]
+    check(tag + "no browser console errors", not errors, "; ".join(e[:100] for e in errors[:3]))
+    page.close()
+
+
 def search_component(browser):
     page = browser.new_page(viewport={"width": 1600, "height": 1000})
     errors = []
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(URL)
-    settle(page, 14000)
+    settle(page, 12000)
+    go(page, "Benchmark")
+    page.wait_for_timeout(6000)
     fr = page.frame_locator("iframe").first
     clock = lambda: fr.locator("#clock").inner_text()
     check("3D component loads with the clock at zero", clock().startswith("0:00"), clock())
@@ -85,7 +178,7 @@ def search_component(browser):
     check("Map controls respond and the scale bar updates", fr.locator("#scalelabel").inner_text().strip() != "",
           fr.locator("#scalelabel").inner_text())
 
-    for label in ("Evidence", "Past incidents", "Method", "Search"):
+    for label in ("Evidence", "Past incidents", "Method", "Benchmark"):
         page.locator(".st-key-topbar").get_by_text(label, exact=True).click(); settle(page, 2500)
         check(f"Navigate to {label} without errors", exceptions(page) == 0)
 
@@ -115,7 +208,7 @@ def settings_persist(browser):
     bar = page.locator(".st-key-topbar")
 
     def go(label):
-        bar.get_by_text(label, exact=True).click(); settle(page, 2500)
+        globals()["go"](page, label)
 
     def open_settings():
         bar.get_by_role("button", name="Settings").click(); page.wait_for_timeout(1500)
@@ -126,11 +219,11 @@ def settings_persist(browser):
     def close_settings():
         page.keyboard.press("Escape"); page.mouse.click(5, 600); page.wait_for_timeout(800)
 
-    go("Evidence"); go("Search")
+    go("Evidence"); go("Benchmark")
     slider, hours, seed = open_settings()
     check("Settings keep their defaults after a page change", (hours, seed) == ("8", "18"), f"hours={hours}, scenario={seed}")
     slider.get_by_role("slider").focus(); page.keyboard.press("ArrowRight"); settle(page, 3000)
-    close_settings(); go("Method"); go("Search")
+    close_settings(); go("Method"); go("Benchmark")
     _, hours, seed = open_settings()
     check("A changed setting survives page changes", (hours, seed) == ("9", "18"), f"hours={hours}, scenario={seed}")
     close_settings()
@@ -142,7 +235,9 @@ def fallback(browser):
     page = ctx.new_page()
     page.route("**/cdn.jsdelivr.net/**", lambda r: r.abort())      # the 3D library cannot load
     page.goto(URL)
-    settle(page, 16000)
+    settle(page, 10000)
+    go(page, "Benchmark")
+    page.wait_for_timeout(8000)
     check("Fallback: notice shown when the 3D library is unavailable",
           page.get_by_text("The 3D view is not available").count() > 0)
     check("Fallback: 2D map shown", page.locator(".js-plotly-plot").count() >= 1 and exceptions(page) == 0)
@@ -154,6 +249,8 @@ def fallback(browser):
 def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="msedge")
+        mission(browser)
+        mission(browser, offline=True)
         search_component(browser)
         settings_persist(browser)
         fallback(browser)

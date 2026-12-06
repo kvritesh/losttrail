@@ -11,9 +11,12 @@ from scipy.ndimage import gaussian_filter, label
 from .config import SimConfig
 
 VEG_OPEN, VEG_FOREST, VEG_DENSE = 0, 1, 2
-VEG_NAMES = ("open", "forest", "dense")
-SWEEP_WIDTH_M = np.array([160.0, 70.0, 35.0])  # sweep width W per vegetation class
-VEG_TIME_MULT = np.array([1.0, 1.4, 2.0])       # vegetation slows walking
+# Classes 3-6 occur only in real-terrain regions (from ESA WorldCover); the synthetic generator uses 0-2, whose
+# values are unchanged. Values for 3-6 are documented model assumptions (docs/model_v3.md).
+VEG_BARE, VEG_SNOW, VEG_BUILT, VEG_WATER = 3, 4, 5, 6
+VEG_NAMES = ("open", "forest", "dense", "bare/rock", "snow/ice", "built-up", "water")
+SWEEP_WIDTH_M = np.array([160.0, 70.0, 35.0, 160.0, 160.0, 60.0, 160.0])  # sweep width W per vegetation class
+VEG_TIME_MULT = np.array([1.0, 1.4, 2.0, 1.3, 1.8, 1.0, 1.0])            # vegetation/ground slows walking
 TRAIL_TIME_MULT = 0.7                            # trails are faster
 
 
@@ -33,6 +36,9 @@ class Terrain:
     penalty: np.ndarray = field(init=False)  # extra minutes when entering this cell
     pd: np.ndarray = field(init=False)       # detection probability of one pass
     t_min: float = field(init=False)
+    # Optional condition factors (real-terrain missions). 1.0 reproduces the original model exactly.
+    time_factor: float = 1.0     # weather slows everyone's walking (x minutes per cell)
+    sweep_factor: float = 1.0    # weather, light and clothing change how far searchers can spot a person (x W)
 
     def __post_init__(self):
         self.recompute()
@@ -46,11 +52,13 @@ class Terrain:
         # Tobler's hiking function, using the cell's slope magnitude (direction ignored).
         speed = 6.0 * np.exp(-3.5 * (np.tan(np.radians(self.slope_deg)) + 0.05))  # km/h
         t = km / speed * 60.0 * VEG_TIME_MULT[self.veg]
+        if self.time_factor != 1.0:
+            t = t * self.time_factor
         t = np.where(self.trail, t * TRAIL_TIME_MULT, t)
         self.t_cell = t
         self.penalty = np.where(self.river & ~self.trail, self.cfg.river_penalty_min, 0.0)
         # Koopman: pd = 1 - exp(-W L / A), with L = cell edge and A = cell area.
-        pd = 1.0 - np.exp(-SWEEP_WIDTH_M[self.veg] / self.cfg.cell_m)
+        pd = 1.0 - np.exp(-SWEEP_WIDTH_M[self.veg] * self.sweep_factor / self.cfg.cell_m)
         self.pd = np.minimum(pd, self.cfg.pd_cap)
         self.t_min = float(t[self.passable].min())
         # Python lists make the A* inner loop much faster than numpy scalar indexing.

@@ -1,0 +1,240 @@
+{
+ "id": "triund",
+ "name": "Triund, Dhauladhar range",
+ "admin": "Kangra district, Himachal Pradesh, India",
+ "center_lonlat": [
+  76.352,
+  32.266
+ ],
+ "size_m": 7500,
+ "cell_m": 100,
+ "epsg": 32643,
+ "base_osm_name": "Galu Devi Mandir",
+ "n": 75,
+ "utm_origin_xy": [
+  623550.0,
+  3574450.0
+ ],
+ "bbox_lonlat": [
+  76.311294,
+  32.231548,
+  76.391908,
+  32.300042
+ ],
+ "wide_bbox_lonlat": [
+  76.261294,
+  32.181548,
+  76.441908,
+  32.350042
+ ],
+ "corners_lonlat": [
+  [
+   76.312267,
+   32.300042
+  ],
+  [
+   76.391908,
+   32.299189
+  ],
+  [
+   76.390876,
+   32.231548
+  ],
+  [
+   76.311294,
+   32.232399
+  ]
+ ],
+ "base_cell": [
+  50,
+  13
+ ],
+ "anchors": [
+  {
+   "name": "Galu Devi Mandir",
+   "lonlat": [
+    76.3259043,
+    32.2545856
+   ],
+   "cell": [
+    50,
+    13
+   ],
+   "kind": "place_of_worship",
+   "ele": ""
+  },
+  {
+   "name": "Triund",
+   "lonlat": [
+    76.3542851,
+    32.2621757
+   ],
+   "cell": [
+    41,
+    40
+   ],
+   "kind": "locality",
+   "ele": ""
+  },
+  {
+   "name": "Triund Hill",
+   "lonlat": [
+    76.3528743,
+    32.2702302
+   ],
+   "cell": [
+    32,
+    38
+   ],
+   "kind": "peak",
+   "ele": "3240"
+  },
+  {
+   "name": "Triund camp",
+   "lonlat": [
+    76.3551942,
+    32.2549874
+   ],
+   "cell": [
+    49,
+    41
+   ],
+   "kind": "camp_site",
+   "ele": ""
+  },
+  {
+   "name": "Mool Raj Camp-Triund",
+   "lonlat": [
+    76.3553301,
+    32.2594258
+   ],
+   "cell": [
+    44,
+    41
+   ],
+   "kind": "camp_site",
+   "ele": ""
+  },
+  {
+   "name": "Snowline Cafe",
+   "lonlat": [
+    76.361572,
+    32.2741416
+   ],
+   "cell": [
+    28,
+    46
+   ],
+   "kind": "cafe",
+   "ele": ""
+  },
+  {
+   "name": "Laka Temple",
+   "lonlat": [
+    76.3619262,
+    32.2759412
+   ],
+   "cell": [
+    26,
+    47
+   ],
+   "kind": "place_of_worship",
+   "ele": ""
+  },
+  {
+   "name": "Indrahar Pass",
+   "lonlat": [
+    76.3812448,
+    32.2974781
+   ],
+   "cell": [
+    2,
+    64
+   ],
+   "kind": "pass",
+   "ele": ""
+  },
+  {
+   "name": "Dharamkot",
+   "lonlat": [
+    76.3259971,
+    32.2455318
+   ],
+   "cell": [
+    60,
+    13
+   ],
+   "kind": "village",
+   "ele": ""
+  },
+  {
+   "name": "McLeod Ganj",
+   "lonlat": [
+    76.326238,
+    32.2352666
+   ],
+   "cell": [
+    71,
+    14
+   ],
+   "kind": "suburb",
+   "ele": ""
+  },
+  {
+   "name": "Triund Mountain Lodge",
+   "lonlat": [
+    76.3550393,
+    32.2551667
+   ],
+   "cell": [
+    49,
+    40
+   ],
+   "kind": "hotel",
+   "ele": "2776"
+  }
+ ],
+ "landcover_classes": [
+  "open",
+  "forest",
+  "dense (shrub)",
+  "bare/rock",
+  "snow/ice",
+  "built-up",
+  "water"
+ ],
+ "sources": {
+  "elevation": {
+   "name": "Copernicus DEM GLO-30",
+   "resolution": "1 arc-second (~30 m)",
+   "type": "digital surface model (includes tree canopy and buildings)",
+   "url": "https://registry.opendata.aws/copernicus-dem/",
+   "attribution": "Produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved."
+  },
+  "landcover": {
+   "name": "ESA WorldCover 10 m 2021 v200",
+   "resolution": "10 m",
+   "licence": "CC BY 4.0",
+   "url": "https://esa-worldcover.org/",
+   "attribution": "(c) ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium"
+  },
+  "osm": {
+   "name": "OpenStreetMap",
+   "licence": "ODbL 1.0",
+   "url": "https://www.openstreetmap.org/copyright",
+   "attribution": "(c) OpenStreetMap contributors",
+   "retrieved": "2026-12-06",
+   "served_by": "https://overpass.private.coffee/api/interpreter"
+  }
+ },
+ "processing": [
+  "Model grid: 75 x 75 cells of 100 m in EPSG:32643 (UTM 43N), row 0 = north.",
+  "Elevation: DEM resampled bilinearly to 25 m in UTM; cell elevation = mean of 16 sub-cells.",
+  "Slope: from the 25 m elevation; cell slope = mean of 16 sub-cell slopes (used for walking speed).",
+  "Cliffs: cells whose median sub-cell slope exceeds 45 deg are impassable unless a mapped trail or road crosses them.",
+  "Land cover: majority of 10 m WorldCover pixels per cell, mapped to LostTrail classes; OSM glaciers -> snow/ice, OSM water bodies -> water (impassable).",
+  "Trails, roads, streams and rivers: OSM lines burned into cells they touch.",
+  "Reachable: cells connected to the base cell (Galu Devi trailhead) through passable cells."
+ ],
+ "built": "2026-12-07"
+}

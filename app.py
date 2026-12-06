@@ -24,6 +24,7 @@ from losttrail.simulation import Simulation, make_scenario
 from ui import components as ui
 from ui import figures as figs
 from ui.terrain_view import panel_state, terrain_view
+from ui import mission_view as mv_ui
 from ui.theme import C, CSS, NAMES, PLOT_CONFIG, STRATEGY_COLORS
 
 st.set_page_config(page_title="LostTrail", page_icon="🧭", layout="wide", initial_sidebar_state="collapsed")
@@ -110,7 +111,12 @@ def _random_seed():
 
 
 # ------------------------------------------------------------------ header and settings
-PAGES = ["Search", "Evidence", "Past incidents", "Method"]
+PAGES = ["Mission", "Benchmark", "Evidence", "Past incidents", "Method"]
+_pending = ss.pop("pending_page", None)          # navigation requested from inside the mission map
+if _pending in PAGES:
+    ss.page = _pending
+if ss.get("page") not in PAGES:
+    ss.page = "Mission"
 with st.container(key="topbar"):
     tb1, tb2, tb3 = st.columns([1.15, 6, 1.05], vertical_alignment="center")
     tb1.markdown('<div class="lt-word">LostTrail</div>', unsafe_allow_html=True)
@@ -148,8 +154,99 @@ with settings:
     st.toggle("Show the person's true location (demo only)", key="reveal")
 
 
-# ------------------------------------------------------------------ search
-if page == "Search":
+# ------------------------------------------------------------------ mission (v3: real terrain, full-screen map)
+MISSION_CSS = """<style>
+[data-testid="stLayoutWrapper"]:has(> .st-key-topbar), .st-key-topbar { display: none !important; }
+.stMainBlockContainer, .block-container { padding: 0 !important; }
+.stMainBlockContainer [data-testid="stVerticalBlock"] { gap: 0 !important; }
+iframe[title*="losttrail_mapview"] { display: block; }
+</style>"""
+FORM_KEYS = {"last_seen": str, "now": str, "age_group": str, "fitness": str, "experience": str, "injured": bool,
+             "shelter": bool, "torch": bool, "bright_clothing": bool, "weather": str, "teams": int, "note": str}
+
+
+def _clean_form(raw, previous):
+    form = dict(previous)
+    for k, typ in FORM_KEYS.items():
+        if isinstance(raw, dict) and k in raw:
+            try:
+                form[k] = typ(raw[k]) if typ is not str else str(raw[k])[:300]
+            except (TypeError, ValueError):
+                pass
+    for k in ("last_seen", "now"):
+        try:
+            mv_ui._minutes(form[k])
+        except (ValueError, KeyError):
+            form[k] = previous.get(k, mv_ui.DEFAULT_FORM[k])
+    if form.get("teams") not in (1, 2, 3, 4):
+        form["teams"] = 3
+    return form
+
+
+if page == "Mission":
+    st.markdown(MISSION_CSS, unsafe_allow_html=True)
+
+    @st.fragment(run_every=0.6 if ss.get("mv", {}).get("playing") else None)
+    def mission_page():
+        mv = ss.setdefault("mv", {"stage": "landing", "lkp": None, "form": dict(mv_ui.DEFAULT_FORM), "m": None,
+                                  "selected": None, "playing": False, "reveal": False})
+        val = ss.get("mission_map") or {}
+        act = {}
+        if val.get("nonce") and val.get("nonce") != ss.get("mv_nonce"):
+            ss.mv_nonce, act = val["nonce"], val          # each action is handled exactly once
+        kind, m = act.get("action"), mv["m"]
+        n = 75
+
+        def cell_arg():
+            r, c = int(act.get("r", -1)), int(act.get("c", -1))
+            return (r, c) if 0 <= r < n and 0 <= c < n else None
+
+        if kind == "nav" and act.get("page") in PAGES:
+            ss.pending_page = act["page"]
+            st.rerun(scope="app")
+        elif kind == "load_demo":
+            lkp = mv_ui.anchor_cell(mv_ui.DEMO["anchor"])
+            form = dict(mv_ui.DEMO["form"])
+            mv.update(stage="active", lkp=lkp, form=form, m=mv_ui.build_mission(lkp, form, seed=2026), selected=None,
+                      playing=False)
+        elif kind == "set_lkp" and cell_arg():
+            from losttrail.region import region_terrain, snap_to_reachable
+            mv.update(stage="setup", lkp=snap_to_reachable(region_terrain(), cell_arg()), m=None, selected=None,
+                      playing=False)
+        elif kind == "set_form":
+            mv["form"] = _clean_form(act.get("form"), mv["form"])
+        elif kind == "compute" and mv["lkp"]:
+            mv["form"] = _clean_form(act.get("form"), mv["form"])
+            mv.update(m=mv_ui.build_mission(mv["lkp"], mv["form"]), stage="active", selected=None, playing=False)
+        elif kind == "edit" and mv["lkp"]:
+            mv.update(stage="setup", playing=False)
+        elif kind == "new_mission":
+            mv.update(stage="landing", lkp=None, m=None, selected=None, playing=False, form=dict(mv_ui.DEFAULT_FORM))
+        elif kind == "restart" and m:
+            mv.update(m=mv_ui.build_mission(mv["lkp"], mv["form"], seed=m["seed"]), selected=None, playing=False)
+        elif kind == "select" and m:
+            mv["selected"] = cell_arg()
+        elif kind == "advance" and m and not m["sim"].done:
+            m["snap"] = mv_ui.snapshot(m)
+            m["sim"].run_until(m["sim"].t + 30)
+        elif kind == "toggle_play" and m and not m["sim"].done:
+            if not mv["playing"]:
+                m["snap"] = mv_ui.snapshot(m)
+            mv["playing"] = not mv["playing"]
+            st.rerun()
+        elif mv["playing"] and m:
+            m["sim"].run_until(m["sim"].t + 5)
+        m = mv["m"]
+        if mv["playing"] and m and m["sim"].done:
+            mv["playing"] = False
+            st.rerun()
+        mv_ui.mapview(mv_ui.mission_state(mv["stage"], mv["lkp"], mv["form"], m, mv["selected"], mv["playing"],
+                                          mv["reveal"]), key="mission_map")
+
+    mission_page()
+
+# ------------------------------------------------------------------ benchmark (v2 search screen on synthetic terrain)
+if page == "Benchmark":
     @st.fragment(run_every=0.6 if ss.playing else None)
     def search_view():
         if ss.profile is None:
@@ -338,7 +435,7 @@ if page == "Evidence":
                  f'results.</div>')
 
         html(ui.section("Try it on the current scenario",
-                        "Run LostTrail and a fixed search pattern on the scenario shown on the Search tab."))
+                        "Run LostTrail and a fixed search pattern on the scenario shown on the Benchmark page."))
         k1, k2 = st.columns([1, 3], vertical_alignment="bottom")
         rival = k1.selectbox("Compare with", ["expanding_square", "lawnmower"], format_func=NAMES.get)
         if k2.button("Run both searches", icon=":material/play_arrow:"):

@@ -1,0 +1,760 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LostTrail mission map</title>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --forest: #0B1F14; --forest2: #1F3A2E; --green: #2F6B4F; --green-soft: #DCE7DD; --muted: #A7B9A6;
+    --ivory: #F5F3E7; --ivory2: #ECE8D6; --line: #D9D3BE; --ink: #13241A; --ink2: #4C5E51;
+    --amber: #E3A853; --amber-ink: #8A5A12; --red: #E05D4E; --red-ink: #A3352A; --blue: #3B82F6;
+    --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --mono: "IBM Plex Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--forest); font-family: var(--sans); color: var(--ink); overflow: hidden; }
+  #app { display: grid; grid-template-columns: 76px minmax(0, 1fr) 0; height: 100vh; transition: grid-template-columns .2s; }
+  #app.with-panel { grid-template-columns: 76px minmax(0, 1fr) 392px; }
+  @media (max-width: 1240px) { #app.with-panel { grid-template-columns: 68px minmax(0, 1fr) 350px; } #app { grid-template-columns: 68px minmax(0, 1fr) 0; } }
+  /* ---------------- rail */
+  #rail { background: var(--forest); display: flex; flex-direction: column; align-items: stretch; padding: 10px 0; gap: 2px; border-right: 1px solid #16301F; }
+  .brand { display: flex; flex-direction: column; align-items: center; color: var(--ivory); padding: 2px 0 12px; border-bottom: 1px solid #1B3424; margin: 0 10px 8px; }
+  .brand svg { width: 30px; height: 22px; }
+  .brand b { font-size: 10.5px; letter-spacing: .04em; margin-top: 3px; font-weight: 600; }
+  .ri { background: none; border: 0; color: #C9D3C6; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px 7px; margin: 0 7px; border-radius: 9px; cursor: pointer; font: 500 10.5px/1.15 var(--sans); text-align: center; }
+  .ri svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .ri:hover { background: #142B1D; color: var(--ivory); }
+  .ri.on { background: var(--green); color: #fff; }
+  .ri:disabled { opacity: .32; cursor: default; background: none; }
+  .ri:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
+  .rsep { height: 1px; background: #1B3424; margin: 8px 12px; }
+  .rail-foot { margin-top: auto; }
+  /* ---------------- map */
+  #mapwrap { position: relative; min-width: 0; }
+  #map { position: absolute; inset: 0; background: #C9CDB8; }
+  .chip { position: absolute; top: 14px; left: 14px; background: var(--forest); color: var(--ivory); border-radius: 10px; padding: 8px 12px 8px 12px; font-size: 13px; box-shadow: 0 2px 10px rgba(0,0,0,.25); z-index: 3; max-width: calc(100% - 140px); }
+  .chip b { font-weight: 600; } .chip .sub { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .chip .tag { display: inline-block; margin-left: 8px; font-size: 10.5px; padding: 1px 7px; border-radius: 99px; background: #23412F; color: #D8E6D4; vertical-align: 1px; }
+  #ctrl { position: absolute; top: 14px; right: 14px; display: flex; flex-direction: column; gap: 6px; z-index: 3; }
+  .cbtn { width: 38px; height: 38px; border-radius: 9px; border: 0; background: var(--ivory); color: var(--ink); box-shadow: 0 1px 6px rgba(0,0,0,.22); cursor: pointer; display: grid; place-items: center; font: 600 12px var(--sans); }
+  .cbtn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; }
+  .cbtn:hover { background: #fff; } .cbtn.on { background: var(--green); color: #fff; }
+  #layers { position: absolute; top: 14px; right: 60px; z-index: 4; background: var(--ivory); border-radius: 10px; box-shadow: 0 4px 18px rgba(0,0,0,.25); padding: 10px 12px; font-size: 13px; display: none; min-width: 196px; }
+  #layers label { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
+  #layers h6 { margin: 0 0 4px; font: 600 10.5px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink2); }
+  #legend { position: absolute; left: 14px; bottom: 30px; z-index: 3; background: rgba(245,243,231,.96); border-radius: 10px; padding: 9px 12px; font-size: 12px; box-shadow: 0 1px 8px rgba(0,0,0,.2); display: flex; gap: 14px; flex-wrap: wrap; align-items: center; max-width: calc(100% - 28px); }
+  #legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  #legend .ln { display: inline-block; width: 18px; height: 0; margin-right: 6px; vertical-align: 3px; border-top: 2px solid; }
+  #attrib { position: absolute; right: 8px; bottom: 6px; z-index: 3; font-size: 10.5px; color: #2c372f; background: rgba(245,243,231,.85); padding: 2px 7px; border-radius: 6px; }
+  .maplibregl-ctrl-bottom-left { left: 14px; bottom: 4px; } .maplibregl-ctrl-scale { background: rgba(245,243,231,.85); border-color: #4C5E51; color: var(--ink); font: 11px var(--mono); }
+  #tip { position: absolute; z-index: 5; pointer-events: none; background: var(--forest); color: var(--ivory); font-size: 12px; line-height: 1.45; padding: 7px 10px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.3); display: none; white-space: nowrap; }
+  #tip b { color: #fff; } #tip .m { font-family: var(--mono); }
+  #hint { position: absolute; top: 70px; left: 50%; transform: translateX(-50%); z-index: 4; background: var(--forest); color: var(--ivory); padding: 10px 16px; border-radius: 10px; font-size: 14px; display: none; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+  #hint button { margin-left: 12px; background: none; border: 1px solid #3B5A47; color: var(--ivory); border-radius: 7px; padding: 3px 9px; cursor: pointer; font: 500 12px var(--sans); }
+  #msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ivory); font-size: 15px; z-index: 6; background: var(--forest); }
+  /* ---------------- landing card */
+  #landing { position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(470px, calc(100% - 40px)); background: var(--forest); color: var(--ivory); border-radius: 16px; padding: 26px 28px 22px; box-shadow: 0 18px 50px rgba(0,0,0,.45); display: none; border: 1px solid #23412F; }
+  #landing .wm { display: flex; align-items: center; gap: 10px; }
+  #landing .wm svg { width: 38px; height: 28px; }
+  #landing .wm b { font-size: 26px; font-weight: 700; letter-spacing: -.01em; }
+  #landing .tagline { color: var(--muted); font-size: 13.5px; margin: 6px 0 18px; }
+  #landing h2 { font-size: 17px; font-weight: 600; margin: 0 0 10px; }
+  .search { position: relative; }
+  .search input { width: 100%; padding: 11px 12px 11px 36px; border-radius: 10px; border: 1px solid #2E4C3A; background: #12291B; color: var(--ivory); font: 14px var(--sans); }
+  .search input::placeholder { color: #8FA391; }
+  .search svg { position: absolute; left: 11px; top: 12px; width: 16px; height: 16px; stroke: #8FA391; fill: none; stroke-width: 1.8; }
+  #sugg { position: absolute; left: 0; right: 0; top: 46px; background: #12291B; border: 1px solid #2E4C3A; border-radius: 10px; overflow: hidden; display: none; z-index: 2; }
+  #sugg button { display: flex; justify-content: space-between; width: 100%; text-align: left; background: none; border: 0; color: var(--ivory); padding: 8px 12px; cursor: pointer; font: 13.5px var(--sans); }
+  #sugg button span { color: #8FA391; font-size: 12px; } #sugg button:hover, #sugg button.on { background: #1F3A2E; }
+  .or { text-align: center; color: #7F9582; font-size: 12px; margin: 12px 0; }
+  .bigbtn { width: 100%; border: 0; border-radius: 10px; padding: 12px; font: 600 14px var(--sans); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .bigbtn.green { background: var(--green); color: #fff; } .bigbtn.green:hover { background: #377A5B; }
+  .bigbtn.amber { background: var(--amber); color: #2B1D05; margin-top: 10px; flex-direction: column; gap: 1px; } .bigbtn.amber:hover { background: #EBB766; }
+  .bigbtn.amber small { font-weight: 500; font-size: 11.5px; color: #4D3608; }
+  .fine { font-size: 11.5px; color: #8FA391; margin-top: 14px; line-height: 1.5; }
+  /* ---------------- panel */
+  #panel { background: var(--ivory); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+  #p-head { padding: 14px 18px 12px; border-bottom: 1px solid var(--line); }
+  #p-body { flex: 1; overflow-y: auto; padding: 4px 18px 16px; }
+  #p-foot { padding: 12px 18px 14px; border-top: 1px solid var(--line); display: flex; gap: 8px; background: var(--ivory); }
+  h3 { margin: 0; font-size: 16px; font-weight: 600; }
+  h6 { margin: 16px 0 8px; font: 600 10.5px var(--sans); letter-spacing: .09em; text-transform: uppercase; color: #5E7563; }
+  .status { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+  .status .s { font-weight: 600; letter-spacing: .07em; text-transform: uppercase; display: flex; align-items: center; gap: 7px; }
+  .status .s i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .clock { font: 500 13px var(--mono); color: var(--ink2); } .clock b { color: var(--ink); font-size: 16px; font-weight: 500; }
+  .prog { height: 3px; background: var(--ivory2); border-radius: 2px; margin-top: 9px; overflow: hidden; } .prog span { display: block; height: 100%; background: var(--green); }
+  .mline { font-size: 13.5px; margin-top: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .linkb { background: none; border: 0; color: var(--green); font: 600 12.5px var(--sans); cursor: pointer; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+  .ref { font: 500 12px var(--mono); background: #E4EADF; color: var(--forest2); padding: 1px 6px; border-radius: 4px; }
+  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kpi { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+  .kpi .v { font: 500 19px var(--mono); } .kpi .l { font-size: 11.5px; color: var(--ink2); margin-top: 1px; line-height: 1.3; }
+  .kpi.red .v { color: var(--red-ink); } .kpi.amber .v { color: var(--amber-ink); }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 13px; }
+  .card.next { border-left: 4px solid var(--green); }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; padding: 3px 0; }
+  .row .k { color: var(--ink2); } .nw { white-space: nowrap; } .muted { color: var(--ink2); } .small { font-size: 12.5px; line-height: 1.5; }
+  .badge { width: 22px; height: 22px; border-radius: 50%; background: var(--forest2); color: #fff; font: 600 12px var(--sans); display: inline-grid; place-items: center; flex: none; }
+  .badge.off { background: #B9B3A0; }
+  .teamh { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+  .factors { margin: 6px 0 0; padding: 0; list-style: none; }
+  .factors li { display: grid; grid-template-columns: 96px 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--ivory2); font-size: 12.5px; line-height: 1.45; }
+  .factors li b { font-weight: 600; color: var(--forest2); }
+  .bar { height: 7px; background: var(--ivory2); border-radius: 4px; overflow: hidden; margin-top: 3px; } .bar span { display: block; height: 100%; background: var(--red); }
+  .bar.amber span { background: var(--amber); } .bar.green span { background: var(--green); }
+  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  .btn { border-radius: 9px; padding: 10px 12px; font: 600 13.5px var(--sans); cursor: pointer; border: 1px solid var(--line); background: #fff; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .btn.primary { background: var(--green); color: #fff; border-color: var(--green); flex: 1; } .btn.primary:hover { background: #377A5B; }
+  .btn:hover { border-color: #BDB59B; } .btn:disabled { opacity: .45; cursor: default; }
+  .btn svg { width: 15px; height: 15px; fill: currentColor; }
+  .seg { display: flex; background: var(--ivory2); border-radius: 9px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+  .seg button { flex: 1; border: 0; background: none; padding: 7px 6px; border-radius: 7px; font: 500 12.5px var(--sans); color: var(--ink2); cursor: pointer; white-space: nowrap; }
+  .seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); font-weight: 600; }
+  .fld { margin-top: 10px; } .fld > label { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 5px; }
+  .tg { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; font-size: 13px; border-top: 1px solid var(--ivory2); }
+  .tg small { display: block; color: var(--ink2); font-size: 11.5px; }
+  .sw { position: relative; width: 36px; height: 20px; flex: none; } .sw input { opacity: 0; width: 0; height: 0; }
+  .sw span { position: absolute; inset: 0; background: #CFC8B1; border-radius: 99px; cursor: pointer; transition: .15s; }
+  .sw span::after { content: ""; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: .15s; }
+  .sw input:checked + span { background: var(--green); } .sw input:checked + span::after { transform: translateX(16px); }
+  .sw input:focus-visible + span { outline: 2px solid var(--amber); }
+  input[type=time] { font: 500 14px var(--mono); padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); width: 100%; }
+  textarea { width: 100%; font: 13px var(--sans); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; resize: vertical; min-height: 38px; background: #fff; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .note { font-size: 12px; color: var(--ink2); line-height: 1.5; background: var(--ivory2); border-radius: 8px; padding: 8px 10px; margin-top: 10px; }
+  .note.warn { background: #F6E7C8; color: #5B3D0B; }
+  .eq { font: 12.5px var(--mono); background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; line-height: 1.6; overflow-x: auto; }
+  .loop { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 11.5px; margin-top: 4px; }
+  .loop span { background: var(--green-soft); color: var(--forest2); border-radius: 99px; padding: 3px 8px; font-weight: 600; }
+  .alt { font-size: 12.5px; color: var(--ink2); margin-top: 6px; line-height: 1.5; }
+  .found { background: #E2EFE5; border-left: 4px solid var(--green); padding: 10px 12px; border-radius: 0 10px 10px 0; font-size: 14px; }
+  .plabel { font: 600 11.5px var(--sans); color: #fdfbf2; text-shadow: 0 0 3px #13241A, 0 0 2px #13241A, 0 0 6px rgba(19,36,26,.8); white-space: nowrap; pointer-events: none; display: flex; align-items: center; gap: 4px; }
+  .plabel i { width: 6px; height: 6px; background: #fdfbf2; border: 1.5px solid #13241A; border-radius: 50%; display: inline-block; }
+  .plabel.peak i { border-radius: 0; transform: rotate(45deg); width: 6px; height: 6px; }
+  .pin { display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+  .pin .lab { background: var(--forest); color: var(--ivory); font: 600 11.5px var(--sans); padding: 3px 8px; border-radius: 7px; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  .pin .stem { width: 2px; height: 10px; background: var(--forest); }
+  .pin .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--red); border: 2.5px solid #fff; box-shadow: 0 0 0 1.5px var(--forest); }
+  .pin.base .dot { background: var(--green); border-radius: 3px; } .pin.found .dot { background: #2F9E5B; }
+  .pin.person .dot { background: #7C3AED; }
+  .team { width: 24px; height: 24px; border-radius: 50%; background: var(--forest2); color: #fff; font: 700 12px var(--sans); display: grid; place-items: center; border: 2px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.4); pointer-events: none; }
+  .team.off { background: #8B8775; }
+  .sqlab { font: 600 11px var(--mono); color: #3A1410; background: rgba(255,250,238,.88); border-radius: 4px; padding: 0 4px; pointer-events: none; white-space: nowrap; }
+  .sqlab.m { color: #4A3208; }
+  #mapwrap.zoomed-out .sqlab { display: none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <nav id="rail" aria-label="LostTrail">
+    <div class="brand" title="LostTrail">
+      <svg viewBox="0 0 30 22"><path d="M1 21 L10 7 L14 13 L19 4 L29 21 Z" fill="#2F6B4F"/><path d="M19 4 L22.5 10 L20.5 9 L19 11 L17.4 8.6 Z" fill="#F5F3E7"/><path d="M6 21 C10 17 12 18 15 15 S20 13 24 11" stroke="#E3A853" stroke-width="1.6" fill="none" stroke-dasharray="2 1.6"/></svg>
+      <b>LostTrail</b>
+    </div>
+    <button class="ri on" data-tab="overview"><svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>Mission</button>
+    <button class="ri" data-tab="person"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.2"/><path d="M5 21c.6-4 3.3-6.5 7-6.5s6.4 2.5 7 6.5"/></svg>Person</button>
+    <button class="ri" data-tab="conditions"><svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .5-8A5.5 5.5 0 0 0 7 9.5 4.3 4.3 0 0 0 7 18z"/></svg>Conditions</button>
+    <button class="ri" data-tab="teams"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="2.6"/><circle cx="16" cy="8" r="2.6"/><path d="M3 19c.4-3 2.4-5 5-5s4.6 2 5 5M11 19c.4-3 2.4-5 5-5s4.6 2 5 5"/></svg>Teams</button>
+    <button class="ri" data-tab="reasoning"><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3z"/><path d="M9.5 20h5"/></svg>Reasoning</button>
+    <button class="ri" data-tab="data"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="2.6"/><path d="M5 6v6c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6M5 12v6c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6v-6"/></svg>Data</button>
+    <div class="rsep"></div>
+    <button class="ri" data-nav="Evidence"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Evidence</button>
+    <button class="ri" data-nav="Method"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 10h8M8 14h8M8 18h5"/></svg>Method</button>
+    <button class="ri" data-nav="Benchmark"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/></svg>Benchmark</button>
+  </nav>
+  <main id="mapwrap">
+    <div id="map" role="application" aria-label="Map of the search area"></div>
+    <div class="chip" id="chip"><b>Triund</b> · Dhauladhar range<span class="tag">real terrain · simulated person</span><span class="sub">Kangra district, Himachal Pradesh · 7.5 × 7.5 km · 100 m cells</span></div>
+    <div id="ctrl">
+      <button class="cbtn" id="zin" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="cbtn" id="zout" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button class="cbtn" id="d3" title="Toggle 3D terrain" aria-label="Toggle 3D terrain">3D</button>
+      <button class="cbtn" id="home" title="Reset view" aria-label="Reset view"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7M6 10v10h12V10"/></svg></button>
+      <button class="cbtn" id="lyr" title="Map layers" aria-label="Map layers"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg></button>
+    </div>
+    <div id="layers" role="dialog" aria-label="Map layers">
+      <h6>Layers</h6>
+      <label><input type="checkbox" data-l="prob" checked> Probability</label>
+      <label><input type="checkbox" data-l="grid" checked> 500 m search squares</label>
+      <label><input type="checkbox" data-l="paths" checked> Trails and roads (OSM)</label>
+      <label><input type="checkbox" data-l="water" checked> Streams, lakes, glaciers (OSM)</label>
+      <label><input type="checkbox" data-l="contours" checked> Contours (50 m)</label>
+      <label><input type="checkbox" data-l="lc" checked> Land cover (WorldCover)</label>
+      <label><input type="checkbox" data-l="hill" checked> Hillshade</label>
+      <label><input type="checkbox" data-l="labels" checked> Place names</label>
+    </div>
+    <div id="hint">Click the map where the person was last seen<button id="hint-x">Cancel</button></div>
+    <div id="landing" role="dialog" aria-labelledby="land-q">
+      <div class="wm"><svg viewBox="0 0 30 22"><path d="M1 21 L10 7 L14 13 L19 4 L29 21 Z" fill="#2F6B4F"/><path d="M19 4 L22.5 10 L20.5 9 L19 11 L17.4 8.6 Z" fill="#F5F3E7"/><path d="M6 21 C10 17 12 18 15 15 S20 13 24 11" stroke="#E3A853" stroke-width="1.6" fill="none" stroke-dasharray="2 1.6"/></svg><b>LostTrail</b></div>
+      <div class="tagline">Search planning for a missing hiker, on real mountain terrain.</div>
+      <h2 id="land-q">Where was the missing person last seen?</h2>
+      <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+        <input id="q" placeholder="Search a place in this area, e.g. Triund, Snowline Cafe" autocomplete="off" aria-label="Search for a place">
+        <div id="sugg" role="listbox"></div></div>
+      <div class="or">or</div>
+      <button class="bigbtn green" id="pick">Select on the map</button>
+      <button class="bigbtn amber" id="demo">Load demonstration mission<small>Triund, Himachal Pradesh · simulated case</small></button>
+      <div class="fine">Decision support for trained responders, not a replacement for emergency services. In an emergency in India call 112.</div>
+    </div>
+    <div id="legend" aria-label="Legend"></div>
+    <div id="attrib">Elevation: Copernicus DEM GLO-30 · Land cover: ESA WorldCover 2021 · © OpenStreetMap contributors · MapLibre</div>
+    <div id="tip"></div>
+    <div id="msg">Loading the map…</div>
+  </main>
+  <aside id="panel" aria-live="polite">
+    <div id="p-head"></div>
+    <div id="p-body"></div>
+    <div id="p-foot"></div>
+  </aside>
+</div>
+<script src="vendor/maplibre-gl.js"></script>
+<script>
+"use strict";
+// ---------------------------------------------------------------- Streamlit component protocol (no library)
+const post = (type, data) => window.parent.postMessage({ isStreamlitMessage: true, type, ...data }, "*");
+let nonce = 0;
+function send(action, extra) { post("streamlit:setComponentValue", { value: { action, ...(extra || {}), nonce: Date.now() + "-" + (++nonce) }, dataType: "json" }); }
+function fitFrame() {
+  let h = 700;
+  try { h = Math.max(560, Math.floor(window.parent.innerHeight - window.frameElement.getBoundingClientRect().top)); } catch (e) {}
+  post("streamlit:setFrameHeight", { height: h });
+}
+window.addEventListener("message", (ev) => { if (ev.data && ev.data.type === "streamlit:render") onRender(ev.data.args || {}); });
+post("streamlit:componentReady", { apiVersion: 1 });
+fitFrame();
+try { window.parent.addEventListener("resize", fitFrame); } catch (e) {}
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pct = (x, d = 1) => (x == null ? "–" : (x * 100 < 0.05 && x > 0 ? "<0.1 %" : (x * 100).toFixed(d) + " %"));
+const hm = (m) => { const r = Math.round(m); return r < 60 ? `${r} min` : `${Math.floor(r / 60)} h ${String(r % 60).padStart(2, "0")} min`; };
+const clockText = (m) => { const r = Math.round(m); return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`; };
+const BASE = new URL("region/triund/", location.href).href;
+
+let S = null, A = null, MAP = null, ready = false, picking = false, tab = "overview", is3d = false, lastSel = null;
+let markers = { labels: [], pins: [], teams: [], squares: [] };
+let FORM = null, formTimer = null;
+
+// ---------------------------------------------------------------- assets (all local files, no network needed)
+async function loadAssets() {
+  const get = (f) => fetch(BASE + f).then((r) => { if (!r.ok) throw new Error(f); return r.json(); });
+  const [region, grid, cells, osm, contours] = await Promise.all([get("region.json"), get("grid.json"), get("cells.json"), get("osm.geojson"), get("contours.geojson")]);
+  return { region, grid, cells, osm, contours };
+}
+
+function cellPolys(g) {
+  const n = g.n, f = [];
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    const P = (rr, cc) => [g.lon[rr][cc], g.lat[rr][cc]];
+    f.push({ type: "Feature", id: r * n + c, properties: { r, c }, geometry: { type: "Polygon", coordinates: [[P(r, c), P(r, c + 1), P(r + 1, c + 1), P(r + 1, c), P(r, c)]] } });
+  }
+  return { type: "FeatureCollection", features: f };
+}
+function gridLines(g) {
+  const n = g.n, f = [];
+  for (let k = 0; k <= n; k += 5) {
+    const row = [], col = [];
+    for (let i = 0; i <= n; i++) { row.push([g.lon[k][i], g.lat[k][i]]); col.push([g.lon[i][k], g.lat[i][k]]); }
+    f.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: row } });
+    f.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: col } });
+  }
+  return { type: "FeatureCollection", features: f };
+}
+const fc = (features) => ({ type: "FeatureCollection", features });
+const segFC = (segs) => fc((segs || []).map((s) => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: s } })));
+
+function hatch() {
+  const c = document.createElement("canvas"); c.width = c.height = 8;
+  const x = c.getContext("2d"); x.strokeStyle = "rgba(19,36,26,0.62)"; x.lineWidth = 1.3;
+  x.beginPath(); x.moveTo(0, 8); x.lineTo(8, 0); x.moveTo(-2, 2); x.lineTo(2, -2); x.moveTo(6, 10); x.lineTo(10, 6); x.stroke();
+  return x.getImageData(0, 0, 8, 8);
+}
+
+function initMap() {
+  const R = A.region, wb = R.wide_bbox_lonlat, bb = R.bbox_lonlat;
+  const demTiles = [BASE + "dem/{z}/{x}/{y}.png"];
+  try { MAP = new maplibregl.Map({
+    container: "map", attributionControl: false, maxPitch: 65, minZoom: 11.2, maxZoom: 16.5,
+    maxBounds: [[wb[0], wb[1]], [wb[2], wb[3]]],
+    bounds: [[bb[0], bb[1]], [bb[2], bb[3]]], fitBoundsOptions: { padding: 30 },
+    style: {
+      version: 8,
+      sources: {
+        dem: { type: "raster-dem", tiles: demTiles, tileSize: 256, encoding: "terrarium", minzoom: 10, maxzoom: 13, bounds: wb },
+        demh: { type: "raster-dem", tiles: demTiles, tileSize: 256, encoding: "terrarium", minzoom: 10, maxzoom: 13, bounds: wb },
+        lc: { type: "image", url: BASE + "landcover.png", coordinates: [[wb[0], wb[3]], [wb[2], wb[3]], [wb[2], wb[1]], [wb[0], wb[1]]] },
+        osm: { type: "geojson", data: A.osm },
+        contours: { type: "geojson", data: A.contours },
+        cells: { type: "geojson", data: cellPolys(A.grid) },
+        grid: { type: "geojson", data: gridLines(A.grid) },
+        searched: { type: "geojson", data: fc([]) },
+        c50: { type: "geojson", data: fc([]) }, c80: { type: "geojson", data: fc([]) },
+        routes: { type: "geojson", data: fc([]) }, sel: { type: "geojson", data: fc([]) },
+      },
+      layers: [
+        { id: "bg", type: "background", paint: { "background-color": "#C9CDB8" } },
+        { id: "lc", type: "raster", source: "lc", paint: { "raster-opacity": 0.92, "raster-saturation": -0.12, "raster-fade-duration": 0 } },
+        { id: "hill", type: "hillshade", source: "demh", paint: { "hillshade-exaggeration": 0.62, "hillshade-shadow-color": "#1B261C", "hillshade-highlight-color": "#FFFDF0", "hillshade-accent-color": "#2E3B2C", "hillshade-illumination-direction": 315 } },
+        { id: "water", type: "fill", source: "osm", filter: ["==", ["get", "kind"], "water"], paint: { "fill-color": "#6F9DC3" } },
+        { id: "glacier", type: "fill", source: "osm", filter: ["==", ["get", "kind"], "glacier"], paint: { "fill-color": "#F4F7F8", "fill-opacity": 0.88, "fill-outline-color": "#8FA9BA" } },
+        { id: "contours", type: "line", source: "contours", paint: { "line-color": "#3A3626", "line-opacity": ["case", ["get", "index"], 0.42, 0.2], "line-width": ["case", ["get", "index"], 1.0, 0.5] } },
+        { id: "streams", type: "line", source: "osm", filter: ["in", ["get", "kind"], ["literal", ["stream", "river"]]], paint: { "line-color": "#3E7EBE", "line-width": ["interpolate", ["linear"], ["zoom"], 12, 0.8, 15, 1.8], "line-opacity": 0.9 } },
+        { id: "roads-case", type: "line", source: "osm", filter: ["==", ["get", "kind"], "road"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#3B3A32", "line-width": ["interpolate", ["linear"], ["zoom"], 12, 2.2, 15, 4.5] } },
+        { id: "roads", type: "line", source: "osm", filter: ["==", ["get", "kind"], "road"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#F4EAD0", "line-width": ["interpolate", ["linear"], ["zoom"], 12, 1.1, 15, 2.8] } },
+        { id: "trails", type: "line", source: "osm", filter: ["==", ["get", "kind"], "trail"], layout: { "line-join": "round" }, paint: { "line-color": "#7A2E0E", "line-width": ["interpolate", ["linear"], ["zoom"], 12, 1.1, 15, 2.2], "line-dasharray": [2.2, 1.4] } },
+        { id: "prob", type: "fill", source: "cells", paint: {
+            "fill-color": ["match", ["coalesce", ["feature-state", "cls"], 0], 2, "#E05D4E", 1, "#E3A853", "#000000"],
+            "fill-opacity": ["case", [">", ["coalesce", ["feature-state", "cls"], 0], 0], ["+", 0.2, ["*", 0.5, ["sqrt", ["coalesce", ["feature-state", "v"], 0]]]], 0] } },
+        { id: "searched", type: "fill", source: "searched", paint: { "fill-pattern": "hatch", "fill-opacity": 0.95 } },
+        { id: "grid", type: "line", source: "grid", minzoom: 12.2, paint: { "line-color": "#FCF8EA", "line-opacity": 0.45, "line-width": 0.7 } },
+        { id: "c80", type: "line", source: "c80", paint: { "line-color": "#B7791F", "line-width": 1.7, "line-dasharray": [3, 2] } },
+        { id: "c50", type: "line", source: "c50", paint: { "line-color": "#A3352A", "line-width": 2.3 } },
+        { id: "routes-case", type: "line", source: "routes", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#0B1F14", "line-width": 4.6, "line-opacity": 0.55 } },
+        { id: "routes", type: "line", source: "routes", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#FFFFFF", "line-width": 2.2, "line-dasharray": [1.2, 1.4] } },
+        { id: "sel", type: "line", source: "sel", paint: { "line-color": "#0B1F14", "line-width": 3 } },
+        { id: "sel-in", type: "line", source: "sel", paint: { "line-color": "#FFFDF0", "line-width": 1.2 } },
+        { id: "hit", type: "fill", source: "cells", paint: { "fill-color": "#000", "fill-opacity": 0.001 } },
+      ],
+    },
+  });
+  } catch (err) {
+    $("msg").innerHTML = "The mission map needs WebGL, which this browser does not provide.<br>Open the <b>Benchmark</b> page for the 2D map of the synthetic terrain.";
+    return;
+  }
+  MAP.addControl(new maplibregl.ScaleControl({ unit: "metric", maxWidth: 110 }), "bottom-left");
+  MAP.on("styleimagemissing", () => {});
+  MAP.on("load", () => {
+    MAP.addImage("hatch", hatch());
+    try { if (MAP.setSky) MAP.setSky({ "sky-color": "#C7D4CF", "horizon-color": "#E7EADF", "fog-color": "#DDE3D6", "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.7, "fog-ground-blend": 0.35 }); } catch (e) {}
+    ready = true;
+    $("msg").style.display = "none";
+    placeLabels();
+    MAP.on("mousemove", "hit", hover);
+    MAP.on("mouseleave", "hit", () => { $("tip").style.display = "none"; });
+    MAP.on("click", onClick);
+    MAP.on("zoom", () => $("mapwrap").classList.toggle("zoomed-out", MAP.getZoom() < 13.2));
+    $("mapwrap").classList.toggle("zoomed-out", MAP.getZoom() < 13.2);
+    update();
+  });
+  MAP.on("error", (e) => { if (e && e.error && !String(e.error.message || "").includes("404")) console.warn("map:", e.error.message); });
+}
+
+// ---------------------------------------------------------------- labels and pins (HTML markers; no font server needed)
+const LABEL_KINDS = { peak: 1, saddle: 1, pass: 1, village: 1, hamlet: 1, suburb: 1, town: 1, camp_site: 1, alpine_hut: 1, place_of_worship: 1, cafe: 1, cave_entrance: 1, waterfall: 1 };
+function placeLabels() {
+  markers.labels.forEach((m) => m.remove()); markers.labels = [];
+  const wanted = new Set(["Triund", "Triund Hill", "Snowline Cafe", "Laka Temple", "Indrahar Pass", "Galu Devi Mandir", "Dharamkot", "McLeod Ganj", "Laka Boulder Cave", "Triund Mountain Lodge"]);
+  const seen = new Set();
+  for (const f of A.osm.features) {
+    const p = f.properties;
+    if (f.geometry.type !== "Point" || !wanted.has(p.name) || seen.has(p.name)) continue;
+    seen.add(p.name);
+    const el = document.createElement("div");
+    el.className = "plabel" + (p.kind === "peak" || p.kind === "saddle" || p.kind === "pass" ? " peak" : "");
+    el.innerHTML = `<i></i>${esc(p.name)}${p.ele ? ` <span style="font-weight:500;opacity:.85">${esc(p.ele)} m</span>` : ""}`;
+    markers.labels.push(new maplibregl.Marker({ element: el, anchor: "left", offset: [-3, 0] }).setLngLat(f.geometry.coordinates).addTo(MAP));
+  }
+}
+function pin(lonlat, label, cls) {
+  const el = document.createElement("div");
+  el.className = "pin " + (cls || "");
+  el.innerHTML = `<div class="lab">${esc(label)}</div><div class="stem"></div><div class="dot"></div>`;
+  return new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, 6] }).setLngLat(lonlat).addTo(MAP);
+}
+
+// ---------------------------------------------------------------- render loop
+function onRender(args) {
+  S = args.state || null;
+  fitFrame(); setTimeout(fitFrame, 300);
+  if (S && !FORM) FORM = Object.assign({}, S.form);
+  if (S && S.stage !== "setup") FORM = Object.assign({}, S.form);
+  if (!A) {
+    loadAssets().then((a) => { A = a; initMap(); buildSearch(); }).catch((e) => { $("msg").textContent = "Could not load the map data: " + e.message; });
+    return;
+  }
+  update();
+}
+
+function update() {
+  if (!ready || !S) return;
+  const st = S.stage;
+  if (st !== "landing") picking = false;
+  $("app").classList.toggle("with-panel", st !== "landing");
+  $("landing").style.display = st === "landing" && !picking ? "block" : "none";
+  $("hint").style.display = picking ? "block" : "none";
+  MAP.getCanvas().style.cursor = picking ? "crosshair" : "";
+  document.querySelectorAll(".ri[data-tab]").forEach((b) => { b.disabled = st !== "active" && b.dataset.tab !== "overview" && b.dataset.tab !== "data"; b.classList.toggle("on", b.dataset.tab === tab); });
+  if (st !== "active" && !["overview", "data"].includes(tab)) tab = "overview";
+  setTimeout(() => { MAP.resize(); }, 220);
+  drawPins(); drawProbability(); drawLegend(); renderPanel();
+}
+
+function nearPin(ll) {
+  const pins = [S.lkp_lonlat, S.stage !== "landing" ? S.base_lonlat : null].filter(Boolean);
+  return pins.some((p) => Math.abs(p[0] - ll[0]) < 0.0042 && Math.abs(p[1] - ll[1]) < 0.0024);
+}
+function drawPins() {
+  markers.labels.forEach((m) => { m.getElement().style.visibility = nearPin(m.getLngLat().toArray()) ? "hidden" : ""; });
+  markers.pins.forEach((m) => m.remove()); markers.pins = [];
+  markers.teams.forEach((m) => m.remove()); markers.teams = [];
+  if (S.base_lonlat && S.stage !== "landing") markers.pins.push(pin(S.base_lonlat, "Teams start · Galu Devi trailhead", "base"));
+  if (S.lkp_lonlat) markers.pins.push(pin(S.lkp_lonlat, "Last seen", ""));
+  if (S.found) markers.pins.push(pin(S.found.lonlat, "Found here", "found"));
+  if (S.person && !S.found) markers.pins.push(pin(S.person, "Simulated person (demo)", "person"));
+  const routes = [];
+  const at = {};
+  for (const t of S.teams || []) {
+    const el = document.createElement("div"); el.className = "team" + (t.active ? "" : " off"); el.textContent = t.n;
+    el.title = "Team " + t.n;
+    const k = t.lonlat.join(","), j = (at[k] = (at[k] || 0) + 1) - 1;
+    markers.teams.push(new maplibregl.Marker({ element: el, offset: [j * 18 - 6, -2] }).setLngLat(t.lonlat).addTo(MAP));
+    if (t.active && t.route && t.route.length > 1) routes.push({ type: "Feature", properties: { n: t.n }, geometry: { type: "LineString", coordinates: t.route } });
+  }
+  MAP.getSource("routes").setData(fc(routes));
+}
+
+function drawProbability() {
+  const n = A.grid.n, cells = MAP.getSource("cells");
+  if (!S.p) {
+    for (let i = 0; i < n * n; i++) MAP.setFeatureState({ source: "cells", id: i }, { cls: 0, v: 0 });
+    ["c50", "c80", "searched"].forEach((s) => MAP.getSource(s).setData(fc([])));
+    markers.squares.forEach((m) => m.remove()); markers.squares = [];
+    MAP.getSource("sel").setData(fc([]));
+    return;
+  }
+  const pmax = S.pmax || 1;
+  for (let i = 0; i < n * n; i++) MAP.setFeatureState({ source: "cells", id: i }, { cls: S.cls[i], v: S.p[i] / pmax });
+  MAP.getSource("c50").setData(segFC(S.contain50));
+  MAP.getSource("c80").setData(segFC(S.contain80));
+  const polys = cellPolys(A.grid).features;
+  MAP.getSource("searched").setData(fc((S.searched || []).map((i) => polys[i])));
+  MAP.getSource("sel").setData(fc(S.selected ? [polys[S.selected.cell[0] * n + S.selected.cell[1]]] : []));
+  markers.squares.forEach((m) => m.remove()); markers.squares = [];
+  for (const q of S.squares || []) {
+    const el = document.createElement("div"); el.className = "sqlab" + (q.cls === 1 ? " m" : "");
+    el.textContent = `${q.ref} ${pct(q.p, 1)}`;
+    markers.squares.push(new maplibregl.Marker({ element: el }).setLngLat(q.lonlat).addTo(MAP));
+  }
+}
+
+function drawLegend() {
+  const parts = [];
+  if (S.p) {
+    parts.push(`<span><i style="background:#E05D4E"></i>Smallest area with 50 % of the probability</span>`);
+    parts.push(`<span><i style="background:#E3A853"></i>Next 30 %</span>`);
+    parts.push(`<span><i style="background:repeating-linear-gradient(135deg,#13241A 0 1.5px,transparent 1.5px 5px);border:1px solid #13241A"></i>Searched</span>`);
+  }
+  parts.push(`<span><span class="ln" style="border-top:2px dashed #7A2E0E"></span>Trail</span>`);
+  parts.push(`<span><span class="ln" style="border-top:3px solid #F4EAD0;outline:1px solid #3B3A32"></span>Road</span>`);
+  parts.push(`<span><span class="ln" style="border-color:#3E7EBE"></span>Stream</span>`);
+  $("legend").innerHTML = parts.join("");
+}
+
+// ---------------------------------------------------------------- interaction
+function cellAt(e) {
+  const f = MAP.queryRenderedFeatures(e.point, { layers: ["hit"] })[0];
+  return f ? [f.properties.r, f.properties.c] : null;
+}
+function hover(e) {
+  const rc = cellAt(e); if (!rc) return;
+  const n = A.grid.n, i = rc[0] * n + rc[1], C = A.cells;
+  const sq = String.fromCharCode(65 + Math.floor(rc[1] / 5)) + (Math.floor(rc[0] / 5) + 1);
+  const where = [C.trail[i] ? "trail" : "", C.road[i] ? "road" : "", C.stream[i] ? "stream" : ""].filter(Boolean).join(", ");
+  const pLine = S && S.p ? `<b>${pct(S.p[i], 2)}</b> chance in this 100 m cell · square <span class="m">${sq}</span><br>` : `Square <span class="m">${sq}</span><br>`;
+  $("tip").innerHTML = pLine + `<span class="m">${C.elev[i]} m</span> · slope ${C.slope[i]}° · ${C.lc_names[C.lc[i]]}${where ? " · " + where : ""}${C.reach[i] ? "" : " · cut off (cliffs/water)"}`;
+  const t = $("tip"), W = $("mapwrap").getBoundingClientRect();
+  t.style.display = "block";
+  const x = Math.min(e.point.x + 14, W.width - t.offsetWidth - 8), y = e.point.y + 16 + t.offsetHeight > W.height - 8 ? e.point.y - t.offsetHeight - 12 : e.point.y + 16;
+  t.style.left = x + "px"; t.style.top = y + "px";
+}
+function onClick(e) {
+  const rc = cellAt(e);
+  if (picking) {
+    if (!rc) return;
+    picking = false;
+    send("set_lkp", { r: rc[0], c: rc[1] });
+    return;
+  }
+  if (S && S.stage === "active" && rc) { tab = "overview"; send("select", { r: rc[0], c: rc[1] }); }
+}
+
+$("zin").onclick = () => MAP.zoomIn(); $("zout").onclick = () => MAP.zoomOut();
+$("home").onclick = () => { const b = A.region.bbox_lonlat; MAP.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 30, pitch: is3d ? 55 : 0, bearing: is3d ? -18 : 0 }); };
+$("d3").onclick = () => {
+  is3d = !is3d; $("d3").classList.toggle("on", is3d);
+  // pull the camera back before tilting so it stays well above the ridges between it and the map centre
+  if (is3d) { MAP.setTerrain({ source: "dem", exaggeration: 1.2 }); MAP.easeTo({ pitch: 55, bearing: -18, zoom: Math.min(MAP.getZoom(), 12.9), duration: 900 }); }
+  else { MAP.setTerrain(null); MAP.easeTo({ pitch: 0, bearing: 0, duration: 700 }); }
+};
+$("lyr").onclick = () => { const l = $("layers"); l.style.display = l.style.display === "block" ? "none" : "block"; };
+const LAYER_GROUPS = { prob: ["prob", "c50", "c80", "searched"], grid: ["grid"], paths: ["trails", "roads", "roads-case"], water: ["streams", "water", "glacier"], contours: ["contours"], lc: ["lc"], hill: ["hill"] };
+document.querySelectorAll("#layers input").forEach((cb) => cb.addEventListener("change", () => {
+  const key = cb.dataset.l;
+  if (key === "labels") { markers.labels.forEach((m) => { m.getElement().style.display = cb.checked ? "" : "none"; }); return; }
+  for (const id of LAYER_GROUPS[key]) MAP.setLayoutProperty(id, "visibility", cb.checked ? "visible" : "none");
+  if (key === "prob") markers.squares.forEach((m) => { m.getElement().style.display = cb.checked ? "" : "none"; });
+}));
+document.querySelectorAll(".ri[data-tab]").forEach((b) => b.onclick = () => { tab = b.dataset.tab; update(); });
+document.querySelectorAll(".ri[data-nav]").forEach((b) => b.onclick = () => send("nav", { page: b.dataset.nav }));
+$("pick").onclick = () => { picking = true; update(); };
+$("hint-x").onclick = () => { picking = false; update(); };
+$("demo").onclick = () => send("load_demo");
+
+function buildSearch() {
+  const names = [];
+  const seen = new Set();
+  for (const f of A.osm.features) {
+    const p = f.properties;
+    if (f.geometry.type !== "Point" || !p.name || seen.has(p.name) || !LABEL_KINDS[p.kind] && !["locality", "hotel", "guest_house", "viewpoint", "spring"].includes(p.kind)) continue;
+    seen.add(p.name); names.push({ name: p.name, kind: p.kind.replace(/_/g, " "), ll: f.geometry.coordinates });
+  }
+  const q = $("q"), box = $("sugg");
+  let hits = [], idx = 0;
+  const show = () => {
+    const t = q.value.trim().toLowerCase();
+    hits = t ? names.filter((x) => x.name.toLowerCase().includes(t)).slice(0, 6) : [];
+    box.innerHTML = hits.map((h, i) => `<button role="option" class="${i === idx ? "on" : ""}" data-i="${i}">${esc(h.name)}<span>${esc(h.kind)}</span></button>`).join("");
+    box.style.display = hits.length ? "block" : "none";
+    box.querySelectorAll("button").forEach((b) => b.onclick = () => choose(hits[+b.dataset.i]));
+  };
+  const choose = (h) => {
+    box.style.display = "none"; q.value = h.name;
+    MAP.flyTo({ center: h.ll, zoom: 14.2, duration: 900 });
+    picking = true; update();
+    $("hint").firstChild.textContent = `Near ${h.name}: click the exact spot where the person was last seen`;
+  };
+  q.addEventListener("input", () => { idx = 0; show(); });
+  q.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { idx = Math.min(idx + 1, hits.length - 1); show(); e.preventDefault(); }
+    if (e.key === "ArrowUp") { idx = Math.max(idx - 1, 0); show(); e.preventDefault(); }
+    if (e.key === "Enter" && hits[idx]) choose(hits[idx]);
+  });
+}
+
+// ---------------------------------------------------------------- panel
+const PLAY = '<svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg>';
+const PAUSE = '<svg viewBox="0 0 16 16"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg>';
+function seg(name, opts, value) {
+  return `<div class="seg" role="radiogroup" data-f="${name}">` + opts.map(([v, l]) => `<button type="button" role="radio" aria-checked="${String(v) === String(value)}" class="${String(v) === String(value) ? "on" : ""}" data-v="${v}">${esc(l)}</button>`).join("") + `</div>`;
+}
+function sw(name, label, help, value) {
+  return `<div class="tg"><div>${esc(label)}${help ? `<small>${esc(help)}</small>` : ""}</div><label class="sw"><input type="checkbox" data-f="${name}" ${value ? "checked" : ""} aria-label="${esc(label)}"><span></span></label></div>`;
+}
+function lkpLine() {
+  if (!S.lkp) return "";
+  const n = A.grid.n, i = S.lkp[0] * n + S.lkp[1], C = A.cells;
+  const sq = String.fromCharCode(65 + Math.floor(S.lkp[1] / 5)) + (Math.floor(S.lkp[0] / 5) + 1);
+  return `Last seen in square <span class="ref">${sq}</span> · ${C.elev[i]} m · ${C.lc_names[C.lc[i]]}${C.trail[i] ? " · on a mapped trail" : ""}`;
+}
+
+function setupPanel() {
+  const F = FORM || S.form, T = S.timing;
+  $("p-head").innerHTML = `<h3>New search mission</h3><div class="small muted" style="margin-top:4px">${lkpLine()}</div>`;
+  let h = `<h6>Incident</h6><div class="two"><div class="fld" style="margin-top:0"><label for="ls">Last seen at</label><input type="time" id="ls" data-f="last_seen" value="${esc(F.last_seen)}"></div>
+    <div class="fld" style="margin-top:0"><label for="nw">Time now</label><input type="time" id="nw" data-f="now" value="${esc(F.now)}"></div></div>`;
+  if (T) h += `<div class="note">${T.hours.toFixed(1)} h since last seen${T.dark > 0.05 ? `, ${T.dark.toFixed(1)} h of it in darkness` : ""} · sunset ${T.sunset}, sunrise ${T.sunrise} today at Triund (flat-horizon times; ridges darken valleys earlier).</div>`;
+  h += `<div class="fld"><label for="note">What happened (optional, for the briefing)</label><textarea id="note" data-f="note" rows="2" placeholder="e.g. left the campsite towards Snowline Cafe">${esc(F.note || "")}</textarea></div>`;
+  h += `<h6>Missing person</h6><div class="fld" style="margin-top:0"><label>Age group</label>${seg("age_group", [["child", "Under 13"], ["adult", "13–64"], ["older", "65+"]], F.age_group)}</div>
+    <div class="fld"><label>Fitness</label>${seg("fitness", [["low", "Low"], ["average", "Average"], ["high", "High"]], F.fitness)}</div>
+    <div class="fld"><label>Hiking experience</label>${seg("experience", [["novice", "Novice"], ["some", "Some"], ["experienced", "Experienced"]], F.experience)}</div>
+    <div style="margin-top:8px">${sw("injured", "Possibly injured", "slower, more likely to stay put", F.injured)}${sw("shelter", "Warm layers or shelter", "more likely to shelter in bad weather", F.shelter)}${sw("torch", "Head torch or light", "can keep walking after dark", F.torch)}${sw("bright_clothing", "Bright clothing", "searchers spot them from further away", F.bright_clothing)}</div>`;
+  h += `<h6>Conditions</h6>${seg("weather", [["clear", "Clear"], ["rain", "Rain"], ["fog", "Fog"], ["snow", "Snow"]], F.weather)}
+    <div class="small muted" style="margin-top:6px">Chosen by you; LostTrail does not fetch live weather in this version.</div>`;
+  h += `<h6>Search teams</h6>${seg("teams", [[1, "1 team"], [2, "2"], [3, "3"], [4, "4"]], F.teams)}<div class="small muted" style="margin-top:6px">Teams start at the Galu Devi trailhead (end of the road), as in the demonstration.</div>`;
+  h += `<div class="note">Every input changes the model in a documented way — see <b>Person</b> and <b>Conditions</b> after you compute, or the Method page.</div>`;
+  $("p-body").innerHTML = h;
+  $("p-foot").innerHTML = `<button class="btn" id="b-cancel">Back</button><button class="btn primary" id="b-compute">Compute probability map</button>`;
+  $("b-compute").onclick = () => send("compute", { form: FORM });
+  $("b-cancel").onclick = () => send("new_mission");
+  $("p-body").querySelectorAll(".seg").forEach((s) => s.querySelectorAll("button").forEach((b) => b.onclick = () => {
+    const f = s.dataset.f; FORM[f] = f === "teams" ? +b.dataset.v : b.dataset.v;
+    s.querySelectorAll("button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); });
+  }));
+  $("p-body").querySelectorAll("input[type=checkbox][data-f]").forEach((c) => c.onchange = () => { FORM[c.dataset.f] = c.checked; });
+  $("p-body").querySelectorAll("input[type=time], textarea").forEach((c) => c.oninput = () => {
+    FORM[c.dataset.f] = c.value;
+    if (c.type === "time") { clearTimeout(formTimer); formTimer = setTimeout(() => send("set_form", { form: FORM }), 500); }
+  });
+}
+
+function statusHead() {
+  const F = S.form, ag = { child: "Under 13", adult: "13–64", older: "65+" }[F.age_group];
+  return `<div class="status"><span class="s" style="color:${S.status_color}"><i style="background:${S.status_color}"></i>${esc(S.status)}</span>
+      <span class="clock"><b>${clockText(S.elapsed)}</b> / ${clockText(S.t_max)}</span></div>
+    <div class="prog"><span style="width:${Math.min(100, S.elapsed / S.t_max * 100)}%"></span></div>
+    <div class="mline"><span>${esc(ag)} · ${esc(F.fitness)} fitness · ${esc(F.weather)} · ${F.teams} team${F.teams > 1 ? "s" : ""}</span><button class="linkb" id="b-edit">Edit</button></div>`;
+}
+
+function nextCard(e, compact) {
+  if (!e) return "";
+  const why = `Team ${e.team} is sent to the cell where it expects to find the person fastest: along its route the chance of a find adds up to <b>${pct(e.gain, 1)}</b> for <b>${hm(e.T)}</b> of walking and searching — the best rate of any option the agent evaluated.`;
+  let alt = "";
+  if (e.alternatives && e.alternatives[0]) {
+    const a = e.alternatives[0], same = a.square === e.square;
+    alt += `Runner-up: ${same ? "another cell in the same square" : `square <span class="ref">${a.square}</span>`} (${a.reason}), ${(a.U_ratio * 100).toFixed(1)} % of this rate. `;
+  }
+  if (e.hottest) alt += `Going straight to the most probable cell (<span class="ref">${e.hottest.square}</span>, ${pct(e.hottest.P, 2)}, ${hm(e.hottest.T)} away) would give ${(e.hottest.U_ratio * 100).toFixed(0)} % of this rate.`;
+  return `<div class="card next"><div class="teamh"><span class="badge">${e.team}</span>Team ${e.team} → square <span class="ref">${e.square}</span></div>
+    <div style="margin-top:6px">
+      <div class="row"><span class="k">Chance the person is in the target cell</span><span class="num nw">${pct(e.P, 2)}</span></div>
+      <div class="row"><span class="k">Chance of spotting them there</span><span class="num nw">${pct(e.pd, 0)}</span></div>
+      <div class="row"><span class="k">Walking and searching time to it</span><span class="num nw">${hm(e.T)}</span></div>
+      <div class="row"><span class="k">Chance of a find along the route</span><span class="num nw">${pct(e.gain, 1)}</span></div></div>
+    ${compact ? "" : `<div class="small" style="margin-top:6px">${why}</div><div class="alt">${alt}</div>`}</div>`;
+}
+
+function overviewPanel() {
+  const s = S.summary;
+  $("p-head").innerHTML = statusHead();
+  let h = "";
+  if (S.found) h += `<div class="found" style="margin-top:14px">Person found in square <span class="ref">${S.found.square}</span> after <b>${hm(S.found.t)}</b>.</div>`;
+  h += `<h6>Where the person probably is</h6><div class="kpis">
+      <div class="kpi red"><div class="v">${s.a50 == null ? "–" : s.a50.toFixed(2) + " km²"}</div><div class="l">holds 50 % of the probability (red)</div></div>
+      <div class="kpi amber"><div class="v">${s.a80 == null ? "–" : s.a80.toFixed(2) + " km²"}</div><div class="l">holds 80 % (red + amber)</div></div>
+      <div class="kpi"><div class="v">${pct(s.outside, 1)}</div><div class="l">outside the mapped 7.5 km area</div></div>
+      <div class="kpi"><div class="v">${pct(s.pos, 0)}</div><div class="l">chance found by now (model)</div></div></div>
+    <div class="row small" style="margin-top:6px"><span class="k">Searched so far</span><span class="num">${s.searched_km2.toFixed(2)} of ${s.reach_km2.toFixed(0)} km²</span></div>`;
+  if (S.next) h += `<h6>Next recommended action</h6>` + nextCard(S.next, false);
+  else if (!S.found && S.done) h += `<div class="note warn" style="margin-top:12px">The operational period is over. Consider more teams, more time or a wider area.</div>`;
+  if (S.routes && S.routes.length) {
+    const mx = Math.max(...S.routes.map((r) => r.share), 1e-9);
+    h += `<h6>Probability near mapped routes</h6>` + S.routes.slice(0, 4).map((r) => `<div class="small" style="margin-top:6px"><div class="row" style="padding:0"><span>${esc(r.name)}</span><span class="num">${pct(r.share, 0)}</span></div><div class="bar amber"><span style="width:${r.share / mx * 100}%"></span></div></div>`).join("") +
+      `<div class="small muted" style="margin-top:6px">Share of the current probability within about 100 m of each OSM route; routes overlap, so shares can add up to more than 100 %.</div>`;
+  }
+  if (S.changed) {
+    const c = S.changed;
+    const moved = c.drop.from - c.drop.to;
+    h += `<h6>Last update (${c.minutes} min)</h6><div class="small">Teams searched ${c.new_cells} more cells (${c.km2.toFixed(2)} km²) without finding the person. ` +
+      (moved < 0.0005 ? `They are still walking towards the likely area: the cells they searched held little probability, so the map has barely changed.`
+        : `Square <span class="ref">${c.drop.square}</span> fell from ${pct(c.drop.from)} to ${pct(c.drop.to)}; unsearched ground gained, e.g. <span class="ref">${c.gain.square}</span> rose to ${pct(c.gain.to)}.`) +
+      `${c.outside_to > c.outside_from + 1e-4 ? ` The chance the person is outside the area rose to ${pct(c.outside_to)}.` : ""}</div>`;
+  }
+  h += `<div class="note">Click any cell on the map to see why it has its probability.</div>`;
+  $("p-body").innerHTML = h;
+  activeFoot();
+}
+
+function selectedPanel() {
+  const x = S.selected;
+  $("p-head").innerHTML = statusHead();
+  const vs = x.neighbour_mean > 0 ? x.p / x.neighbour_mean : null;
+  let h = `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px"><h3>Cell in square <span class="ref" style="font-size:14px">${x.square}</span></h3><button class="linkb" id="b-unsel">Close</button></div>
+    <div class="kpis" style="margin-top:10px"><div class="kpi red"><div class="v">${pct(x.p, 2)}</div><div class="l">chance in this 100 m cell (rank ${x.rank} of ${x.n_reachable})</div></div>
+    <div class="kpi"><div class="v">${pct(x.square_p, 1)}</div><div class="l">chance in its 500 m square</div></div></div>
+    <div class="small" style="margin-top:8px">${vs == null ? "" : `Compared with the 8 cells around it: <b>${vs >= 1 ? vs.toFixed(1) + "× higher" : (1 / vs).toFixed(1) + "× lower"}</b> than their average (${pct(x.neighbour_mean, 2)}).`} At the start it was ${pct(x.p_prior, 2)}.</div>
+    <h6>Terrain</h6><div class="facts">
+      <div class="row"><span class="k">Elevation</span><span class="num">${x.elevation_m.toFixed(0)} m</span></div>
+      <div class="row"><span class="k">Hillside slope</span><span class="num">${x.slope_deg.toFixed(0)}°${x.walk_slope_deg < x.slope_deg - 0.5 ? ` <span class="muted">(trail ${x.walk_slope_deg.toFixed(0)}°)</span>` : ""}</span></div>
+      <div class="row"><span class="k">Land cover</span><span>${esc(x.landcover)}</span></div>
+      <div class="row"><span class="k">Mapped</span><span>${[x.trail ? "trail" : "", x.road ? "road" : "", x.stream ? "stream" : ""].filter(Boolean).join(", ") || "–"}</span></div>
+      <div class="row"><span class="k">From last seen</span><span class="num">${x.dist_km.toFixed(1)} km ${esc(x.bearing)}</span></div>
+      <div class="row"><span class="k">Walking time</span><span class="num">${x.walk_h == null ? "–" : x.walk_h.toFixed(1) + " h"}</span></div>
+      <div class="row"><span class="k">Spotting chance</span><span class="num">${pct(x.pd, 0)}</span></div>
+      <div class="row"><span class="k">Searched</span><span class="num">${x.searched}×</span></div></div>
+    <h6>Why this probability</h6><ul class="factors">${x.factors.map(([k, v]) => `<li><b>${esc(k)}</b><span>${esc(v)}</span></li>`).join("")}</ul>
+    <div class="small muted" style="margin-top:8px">Computed by the Python agent from the terrain data and the mission inputs; the map only displays it.</div>`;
+  $("p-body").innerHTML = h;
+  $("b-unsel").onclick = () => send("select", { r: -1, c: -1 });
+  activeFoot();
+}
+
+function personPanel(kind) {
+  $("p-head").innerHTML = statusHead();
+  const F = S.form;
+  let h = kind === "person"
+    ? `<h6>Missing person</h6><div class="facts">
+        <div class="row"><span class="k">Age group</span><span>${esc(S.age_groups[F.age_group])}</span></div>
+        <div class="row"><span class="k">Profile</span><span>${esc(S.profile_name)}</span></div>
+        <div class="row"><span class="k">Fitness</span><span>${esc(F.fitness)}</span></div>
+        <div class="row"><span class="k">Experience</span><span>${esc(F.experience)}</span></div>
+        <div class="row"><span class="k">Injured</span><span>${F.injured ? "yes" : "no"}</span></div>
+        <div class="row"><span class="k">Walking speed</span><span class="num">×${S.speed.toFixed(2)}</span></div>
+        <div class="row"><span class="k">Warm layers</span><span>${F.shelter ? "yes" : "no"}</span></div>
+        <div class="row"><span class="k">Torch</span><span>${F.torch ? "yes" : "no"}</span></div>
+        <div class="row"><span class="k">Bright clothing</span><span>${F.bright_clothing ? "yes" : "no"}</span></div>
+        <div class="row"><span class="k">Stayed-put share</span><span class="num">${pct(S.stay_share, 0)}</span></div></div>`
+    : `<h6>Conditions and timing</h6><div class="facts">
+        <div class="row"><span class="k">Weather</span><span>${esc(F.weather)}</span></div>
+        <div class="row"><span class="k">Last seen</span><span class="num">${esc(F.last_seen)}</span></div>
+        <div class="row"><span class="k">Reported / now</span><span class="num">${esc(F.now)}</span></div>
+        <div class="row"><span class="k">Sunset today</span><span class="num">${S.sun.sunset}</span></div>
+        <div class="row"><span class="k">Hours since seen</span><span class="num">${S.timing ? S.timing.hours.toFixed(1) : "–"} h</span></div>
+        <div class="row"><span class="k">In darkness</span><span class="num">${S.timing ? S.timing.dark.toFixed(1) : "–"} h</span></div>
+        <div class="row"><span class="k">Could have walked</span><span class="num">${S.walk_hours.toFixed(1)} h</span></div></div>`;
+  h += `<h6>What these inputs do in the model</h6><ul class="factors">${S.effects.map((e) => `<li><b>Effect</b><span>${esc(e)}</span></li>`).join("")}</ul>
+    <div class="note">These are documented model assumptions (see the Method page), not measured facts about this person.</div>`;
+  if (F.note) h += `<h6>Incident note</h6><div class="small">${esc(F.note)}</div>`;
+  $("p-body").innerHTML = h;
+  activeFoot();
+}
+
+function teamsPanel() {
+  $("p-head").innerHTML = statusHead();
+  let h = `<h6>Team assignments</h6>`;
+  for (const e of S.explanations) {
+    if (e.state !== "assigned") { h += `<div class="card" style="margin-top:8px"><div class="teamh"><span class="badge off">${e.team}</span>Team ${e.team} · ${esc(e.state)}</div></div>`; continue; }
+    h += `<div style="margin-top:8px">${nextCard(e, false)}</div>`;
+  }
+  h += `<div class="note">Each team takes the option with the highest expected detection per minute. Cells another team is about to search count only at the probability expected after that search, so teams spread out.</div>`;
+  $("p-body").innerHTML = h;
+  activeFoot();
+}
+
+function reasoningPanel() {
+  $("p-head").innerHTML = statusHead();
+  const e = S.next;
+  let h = `<h6>Agent loop</h6><div class="loop"><span>Perceive</span>→<span>Update belief</span>→<span>Evaluate options</span>→<span>Choose</span>→<span>Explain</span>→<span>Act</span></div>
+    <div class="small" style="margin-top:8px">Teams report which cells they searched. A search that finds nothing is evidence: the cell's probability falls and every other cell — and the chance the person is outside the area — rises.</div>
+    <h6>Belief update after an empty search</h6><div class="eq">P'(s) = P(s)·(1 − pd) / (1 − P(s)·pd)<br>P'(c) = P(c) / (1 − P(s)·pd),  c ≠ s</div>
+    <h6>Decision rule</h6><div class="eq">U(route) = Σ P(x)·pd(x) over the route / walking time</div>`;
+  if (e) h += `<div class="small">Now: Team ${e.team} → <span class="ref">${e.square}</span>: U = ${pct(e.gain, 2)} / ${e.T.toFixed(0)} min = <span class="num">${(e.U * 100 * 60).toFixed(2)} %</span> per hour.</div>`;
+  h += `<h6>Starting map (v3 model, opt-in)</h6><div class="eq">P(c) ∝ (1 − s)·D(r)·A(c)·g(τ) + s·S(c)</div>
+    <div class="small">D: distance from the last-seen point for this profile · A: terrain preferences (trails, streams, steep ground; roads and villages ×0.2) · g: walking-time limit, τ = walking time over this terrain at the person's speed · S: stayed-put area (σ = 150 m), share s = ${pct(S.stay_share, 0)}. The chance the person is beyond the mapped area started at ${pct(S.summary.outside0, 1)}.</div>`;
+  $("p-body").innerHTML = h;
+  activeFoot();
+}
+
+function dataPanel() {
+  $("p-head").innerHTML = S.stage === "active" ? statusHead() : `<h3>Data and honesty</h3>`;
+  const h = `<h6>What is real</h6><ul class="factors">
+      <li><b>Elevation</b><span>Copernicus DEM GLO-30 (30 m surface model, includes tree canopy). Modelled on a 100 m UTM 43N grid.</span></li>
+      <li><b>Land cover</b><span>ESA WorldCover 10 m, 2021 (CC BY 4.0), majority class per 100 m cell.</span></li>
+      <li><b>Trails, roads, streams, glaciers, names</b><span>OpenStreetMap contributors (ODbL), retrieved ${esc((A.region && "6 Dec 2026") || "")}.</span></li></ul>
+    <h6>What is simulated or assumed</h6><ul class="factors">
+      <li><b>Person</b><span>The missing person and all search outcomes are simulated. The demonstration is not a real incident.</span></li>
+      <li><b>Behaviour</b><span>Distance profiles, walking fractions, stayed-put shares and weather effects are illustrative model assumptions.</span></li>
+      <li><b>Weather</b><span>Chosen by the user; no live weather is used.</span></li></ul>
+    <div class="note warn">Decision support for trained responders, not a replacement for emergency services. In an emergency in India call 112.</div>`;
+  $("p-body").innerHTML = h;
+  if (S.stage === "active") activeFoot(); else $("p-foot").innerHTML = "";
+}
+
+function activeFoot() {
+  const done = S.done;
+  $("p-foot").innerHTML = done
+    ? `<button class="btn primary" id="b-restart">Search again</button><button class="btn" id="b-new">New mission</button>`
+    : `<button class="btn primary" id="b-play">${S.playing ? PAUSE + "Pause" : PLAY + (S.started ? "Continue" : "Start search")}</button><button class="btn" id="b-adv">+30 min</button><button class="btn" id="b-new" title="New mission">New</button>`;
+  if ($("b-play")) $("b-play").onclick = () => send("toggle_play");
+  if ($("b-adv")) $("b-adv").onclick = () => send("advance");
+  if ($("b-restart")) $("b-restart").onclick = () => send("restart");
+  $("b-new").onclick = () => send("new_mission");
+  if ($("b-edit")) $("b-edit").onclick = () => send("edit");
+}
+
+function renderPanel() {
+  if (S.stage === "landing") { $("p-head").innerHTML = $("p-body").innerHTML = $("p-foot").innerHTML = ""; return; }
+  if (S.stage === "setup") { if (tab === "data") dataPanel(); else setupPanel(); return; }
+  const keep = $("p-body").scrollTop;
+  if (S.selected && tab === "overview") selectedPanel();
+  else ({ overview: overviewPanel, person: () => personPanel("person"), conditions: () => personPanel("conditions"), teams: teamsPanel, reasoning: reasoningPanel, data: dataPanel }[tab] || overviewPanel)();
+  const selKey = S.selected ? S.selected.cell.join(",") : null;
+  if (selKey === lastSel) $("p-body").scrollTop = keep;
+  lastSel = selKey;
+}
+</script>
+</body>
+</html>
