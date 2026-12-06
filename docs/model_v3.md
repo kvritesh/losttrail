@@ -73,8 +73,11 @@ P_in(c) = (1 − s)·M(c) + s·S(c),     M(c) ∝ D(r_c) · A(c) · g(τ_c) · r
 | Base stayed-put share | child 0.15, hiker 0.10, elderly 0.20 (capped at 0.8 in total) |
 
 All values are illustrative assumptions for a decision-support prototype; none is fitted to Indian incident data (we did
-not find a public dataset of Indian lost-person incidents). Weather is chosen by the user; no live weather is
-fetched.
+not find a public dataset of Indian lost-person incidents). Weather is chosen by the user, or — when the user
+presses *Use current conditions* — taken from Open-Meteo's current conditions at the last-seen point
+(`losttrail/weather.py`, CC BY 4.0; only the coordinates are sent): the WMO weather code and visibility map to clear /
+rain / fog (visibility < 1 km) / snow; temperature and wind are shown for context and have no model effect. Without
+internet the user chooses manually. No forecast is used.
 
 ## 4. Explanations (`losttrail/explain.py`)
 
@@ -86,6 +89,9 @@ Every explanation is computed from the model's own quantities:
 * **Assignment:** the agent's own ranked candidates (`BayesianSearchAgent.decisions`): chance in the target cell,
   spotting chance, walking time T, find chance along the A* route, utility U = Σ P·pd / T, the runner-up and the most
   probable candidate with their rates relative to the chosen one (≤ 100 % by construction).
+* **Search log and entered evidence:** every search (mission time, team, square, outcome) is listed, and the
+  coordinator can report that another party searched a cell and found nothing; that report is applied with the same
+  Bayes update as the agent's own searches (the cell's spotting chance) and recorded.
 * **Routes:** share of the current probability within ~100 m of each named OSM route (overlapping, so shares can sum
   to more than 100 %). No route percentages are invented.
 
@@ -105,5 +111,6 @@ assumptions hold; R2b shows the gain shrinks (and is only borderline significant
 ## 6. Limitations
 
 One region; surface (not bare-earth) DEM; behaviour and weather effects are assumptions; the person is stationary
-after the walking phase; no live weather; OSM completeness unverified; probability outside the area is a model
+after the walking phase; weather is a single current observation or a user choice (no forecast, no valley-scale
+microclimate); OSM completeness unverified; probability outside the area is a model
 estimate; the 100 m grid cannot represent individual switchbacks or small cliffs.

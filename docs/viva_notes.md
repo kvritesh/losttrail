@@ -16,7 +16,7 @@ expanding-square search and 11.7 % for a lawnmower sweep; both differences have 
 | Model mismatch (B) | 34.0 % vs 19.7 % vs 9.3 % |
 | 1 → 4 teams | Bayesian 20 % → 48 %; expanding square 17 % → 26 % |
 | Ablation | no travel cost −11.0 pp (significant); prob-only shortlist −4.3 pp (significant); prior / detection model / coordination variant: no significant change |
-| Tests | 71 passing (plus 54 scripted browser checks, incl. an offline run) |
+| Tests | 74 passing (plus 58 scripted browser checks, incl. an offline-browser run) |
 | Real terrain (Triund, v3) | R1: Bayesian 34.7 % vs expanding square 12.7 % (+22.0 pp); R2a: v3 model 47.3 % vs v2 prior 39.7 % (+7.7 pp, CI +3.0 to +12.0); R2b (mismatch): 41.7 % vs 37.0 % (+4.7 pp, p = 0.049) |
 
 ## Equations to write on the board
@@ -142,8 +142,9 @@ would have changed the terrain and every experimental result.
 resolution: each cell's value is the total probability of all cells at least as likely. Below 0.5 is red, below 0.8
 is amber. It is evaluated per pixel in the shader and mixed in before lighting, so the slopes stay readable.
 
-**Why no weather?** The map is synthetic. Live weather would be attached to a place that does not exist, and
-simulated weather would add fiction that changes nothing in the model.
+**Why no weather on the Benchmark?** That map is synthetic: live weather would be attached to a place that does not
+exist. On the real-terrain Mission page weather is chosen, or taken from Open-Meteo's current observation for the
+last-seen point, and has documented effects (walking speed, sweep width, sheltering).
 
 **What is the Past incidents page?** Real NYS Forest Ranger missions (6,779, 2012–2025, open data), shown as
 context: 28 % of people were found outside the planned search area. The agent does not use them.
@@ -251,3 +252,11 @@ stayed-put share are partly wrong, so the gain shrinks to +4.7 pp (CI +0.3 to +9
 
 **Does it work offline?** Yes: the map, tiles, contours, OSM layers and MapLibre are local files; a browser check
 blocks every internet request and the demonstration still runs.
+
+**Does it use real weather?** Optionally: *Use current conditions here* asks Open-Meteo for the current observation
+at the last-seen point (only the coordinates are sent). The WMO weather code and visibility map to clear / rain / fog /
+snow; temperature and wind are shown for context only. Offline, the user chooses. No forecast is used.
+
+**Can it take evidence from outside the simulation?** Yes: on a selected cell, *Searched by another team — nothing
+found* applies the same Bayes update as the agent's own teams, with that cell's spotting chance, and the Log records
+it. The Log also lists every search by time, team, square and outcome.

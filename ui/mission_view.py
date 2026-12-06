@@ -144,7 +144,32 @@ def build_mission(lkp, form, seed=None):
         sim.agent.plan(i)            # show the first assignments before anyone moves
     _, _, comps = context_prior(sc.terrain, ctx)
     return {"sim": sim, "ctx": ctx, "comps": comps, "sun": sun, "form": dict(form, teams=teams), "seed": seed,
-            "snap": None, "prior": sc.prior.copy(), "outside0": sc.outside}
+            "snap": None, "prior": sc.prior.copy(), "outside0": sc.outside, "evidence": []}
+
+
+def report_external_search(m, cell):
+    """Evidence entered by the coordinator: another party searched this cell and found nothing. Applied with the same
+    Bayes update the agent uses for its own teams (spotting chance = this cell's pd)."""
+    sim = m["sim"]
+    t, b = sim.scenario.terrain, sim.agent.belief
+    if not t.reachable[cell]:
+        return
+    before, out_before = float(b.p[cell]), float(b.outside)
+    b.update_not_found(cell, float(t.pd[cell]))
+    m["evidence"].append({"t": float(sim.t), "cell": [int(cell[0]), int(cell[1])], "square": ref(*segment_of(cell)),
+                          "pd": float(t.pd[cell]), "p_before": before, "p_after": float(b.p[cell]),
+                          "outside_before": out_before, "outside_after": float(b.outside)})
+
+
+def search_log(m, limit=60):
+    sim = m["sim"]
+    rows = [{"t": float(s["t"]), "team": int(s["team"]) + 1, "square": ref(*segment_of((s["r"], s["c"]))),
+             "found": bool(s["found"])} for s in sim.trace[1:]]
+    per_team = {}
+    for r_ in rows:
+        per_team[r_["team"]] = per_team.get(r_["team"], 0) + 1
+    rows.sort(key=lambda r_: -r_["t"])          # teams act asynchronously; show strictly newest first
+    return {"recent": rows[:limit], "per_team": per_team, "total": len(rows), "evidence": m.get("evidence", [])[::-1]}
 
 
 def snapshot(m):
@@ -244,7 +269,10 @@ def mission_state(stage, lkp, form, m=None, selected=None, playing=False, reveal
         "selected": (cell_explanation(t, b, m["prior"], m["comps"], tuple(selected), searched_counts, m["outside0"])
                      if selected else None),
         "sun": {"sunrise": _hm(m["sun"]["sunrise"]), "sunset": _hm(m["sun"]["sunset"])},
+        "log": search_log(m),
     })
+    ext = {tuple(e["cell"]) for e in m.get("evidence", [])}
+    st["searched_ext"] = sorted(int(r * n + c) for (r, c) in ext)
     return st
 
 

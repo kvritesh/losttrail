@@ -159,6 +159,7 @@
     <button class="ri" data-tab="person"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.2"/><path d="M5 21c.6-4 3.3-6.5 7-6.5s6.4 2.5 7 6.5"/></svg>Person</button>
     <button class="ri" data-tab="conditions"><svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .5-8A5.5 5.5 0 0 0 7 9.5 4.3 4.3 0 0 0 7 18z"/></svg>Conditions</button>
     <button class="ri" data-tab="teams"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="2.6"/><circle cx="16" cy="8" r="2.6"/><path d="M3 19c.4-3 2.4-5 5-5s4.6 2 5 5M11 19c.4-3 2.4-5 5-5s4.6 2 5 5"/></svg>Teams</button>
+    <button class="ri" data-tab="log"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Log</button>
     <button class="ri" data-tab="reasoning"><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3z"/><path d="M9.5 20h5"/></svg>Reasoning</button>
     <button class="ri" data-tab="data"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="2.6"/><path d="M5 6v6c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6M5 12v6c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6v-6"/></svg>Data</button>
     <div class="rsep"></div>
@@ -269,7 +270,7 @@ const segFC = (segs) => fc((segs || []).map((s) => ({ type: "Feature", propertie
 
 function hatch() {
   const c = document.createElement("canvas"); c.width = c.height = 8;
-  const x = c.getContext("2d"); x.strokeStyle = "rgba(19,36,26,0.62)"; x.lineWidth = 1.3;
+  const x = c.getContext("2d"); x.strokeStyle = "rgba(11,31,20,0.78)"; x.lineWidth = 1.6;
   x.beginPath(); x.moveTo(0, 8); x.lineTo(8, 0); x.moveTo(-2, 2); x.lineTo(2, -2); x.moveTo(6, 10); x.lineTo(10, 6); x.stroke();
   return x.getImageData(0, 0, 8, 8);
 }
@@ -310,6 +311,7 @@ function initMap() {
             "fill-color": ["match", ["coalesce", ["feature-state", "cls"], 0], 2, "#E05D4E", 1, "#E3A853", "#000000"],
             "fill-opacity": ["case", [">", ["coalesce", ["feature-state", "cls"], 0], 0], ["+", 0.2, ["*", 0.5, ["sqrt", ["coalesce", ["feature-state", "v"], 0]]]], 0] } },
         { id: "searched", type: "fill", source: "searched", paint: { "fill-pattern": "hatch", "fill-opacity": 0.95 } },
+        { id: "searched-line", type: "line", source: "searched", paint: { "line-color": "#0B1F14", "line-opacity": 0.55, "line-width": 0.8 } },
         { id: "grid", type: "line", source: "grid", minzoom: 12.2, paint: { "line-color": "#FCF8EA", "line-opacity": 0.45, "line-width": 0.7 } },
         { id: "c80", type: "line", source: "c80", paint: { "line-color": "#B7791F", "line-width": 1.7, "line-dasharray": [3, 2] } },
         { id: "c50", type: "line", source: "c50", paint: { "line-color": "#A3352A", "line-width": 2.3 } },
@@ -326,9 +328,9 @@ function initMap() {
     return;
   }
   MAP.addControl(new maplibregl.ScaleControl({ unit: "metric", maxWidth: 110 }), "bottom-left");
-  MAP.on("styleimagemissing", () => {});
+  MAP.on("styleimagemissing", (e) => { if (e.id === "hatch" && !MAP.hasImage("hatch")) MAP.addImage("hatch", hatch()); });
   MAP.on("load", () => {
-    MAP.addImage("hatch", hatch());
+    if (!MAP.hasImage("hatch")) MAP.addImage("hatch", hatch());
     try { if (MAP.setSky) MAP.setSky({ "sky-color": "#C7D4CF", "horizon-color": "#E7EADF", "fog-color": "#DDE3D6", "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.7, "fog-ground-blend": 0.35 }); } catch (e) {}
     ready = true;
     $("msg").style.display = "none";
@@ -367,8 +369,12 @@ function pin(lonlat, label, cls) {
 }
 
 // ---------------------------------------------------------------- render loop
+let lastWx = null;
 function onRender(args) {
   S = args.state || null;
+  if (S && S.weather_obs && S.weather_obs.retrieved && S.weather_obs.retrieved + S.weather_obs.time !== lastWx && FORM) {
+    lastWx = S.weather_obs.retrieved + S.weather_obs.time; FORM.weather = S.form.weather;
+  }
   fitFrame(); setTimeout(fitFrame, 300);
   if (S && !FORM) FORM = Object.assign({}, S.form);
   if (S && S.stage !== "setup") FORM = Object.assign({}, S.form);
@@ -431,7 +437,7 @@ function drawProbability() {
   MAP.getSource("c50").setData(segFC(S.contain50));
   MAP.getSource("c80").setData(segFC(S.contain80));
   const polys = cellPolys(A.grid).features;
-  MAP.getSource("searched").setData(fc((S.searched || []).map((i) => polys[i])));
+  MAP.getSource("searched").setData(fc([...new Set([...(S.searched || []), ...(S.searched_ext || [])])].map((i) => polys[i])));
   MAP.getSource("sel").setData(fc(S.selected ? [polys[S.selected.cell[0] * n + S.selected.cell[1]]] : []));
   markers.squares.forEach((m) => m.remove()); markers.squares = [];
   for (const q of S.squares || []) {
@@ -491,7 +497,7 @@ $("d3").onclick = () => {
   else { MAP.setTerrain(null); MAP.easeTo({ pitch: 0, bearing: 0, duration: 700 }); }
 };
 $("lyr").onclick = () => { const l = $("layers"); l.style.display = l.style.display === "block" ? "none" : "block"; };
-const LAYER_GROUPS = { prob: ["prob", "c50", "c80", "searched"], grid: ["grid"], paths: ["trails", "roads", "roads-case"], water: ["streams", "water", "glacier"], contours: ["contours"], lc: ["lc"], hill: ["hill"] };
+const LAYER_GROUPS = { prob: ["prob", "c50", "c80", "searched", "searched-line"], grid: ["grid"], paths: ["trails", "roads", "roads-case"], water: ["streams", "water", "glacier"], contours: ["contours"], lc: ["lc"], hill: ["hill"] };
 document.querySelectorAll("#layers input").forEach((cb) => cb.addEventListener("change", () => {
   const key = cb.dataset.l;
   if (key === "labels") { markers.labels.forEach((m) => { m.getElement().style.display = cb.checked ? "" : "none"; }); return; }
@@ -562,13 +568,18 @@ function setupPanel() {
     <div class="fld"><label>Fitness</label>${seg("fitness", [["low", "Low"], ["average", "Average"], ["high", "High"]], F.fitness)}</div>
     <div class="fld"><label>Hiking experience</label>${seg("experience", [["novice", "Novice"], ["some", "Some"], ["experienced", "Experienced"]], F.experience)}</div>
     <div style="margin-top:8px">${sw("injured", "Possibly injured", "slower, more likely to stay put", F.injured)}${sw("shelter", "Warm layers or shelter", "more likely to shelter in bad weather", F.shelter)}${sw("torch", "Head torch or light", "can keep walking after dark", F.torch)}${sw("bright_clothing", "Bright clothing", "searchers spot them from further away", F.bright_clothing)}</div>`;
+  const W = S.weather_obs;
   h += `<h6>Conditions</h6>${seg("weather", [["clear", "Clear"], ["rain", "Rain"], ["fog", "Fog"], ["snow", "Snow"]], F.weather)}
-    <div class="small muted" style="margin-top:6px">Chosen by you; LostTrail does not fetch live weather in this version.</div>`;
+    <button class="btn" id="b-wx" style="width:100%;margin-top:8px">Use current conditions here (Open-Meteo)</button>` +
+    (W && W.error ? `<div class="note warn">${esc(W.error)}</div>` : "") +
+    (W && !W.error ? `<div class="note">Open-Meteo, ${esc(W.time)} at ${W.elevation_m == null ? "–" : Math.round(W.elevation_m) + " m"}: <b>${esc(W.text)}</b>, ${W.temperature_c} °C, visibility ${W.visibility_m == null ? "–" : (W.visibility_m >= 1000 ? (W.visibility_m / 1000).toFixed(1) + " km" : Math.round(W.visibility_m) + " m")}, wind ${W.wind_kmh} km/h → condition set to <b>${esc(W.condition)}</b>. Temperature and wind are shown for context only. Source: ${esc(W.source)}, retrieved ${esc(W.retrieved)}.</div>`
+      : `<div class="small muted" style="margin-top:6px">Choose the conditions, or fetch the current ones for this point (needs internet; only the location is sent).</div>`);
   h += `<h6>Search teams</h6>${seg("teams", [[1, "1 team"], [2, "2"], [3, "3"], [4, "4"]], F.teams)}<div class="small muted" style="margin-top:6px">Teams start at the Galu Devi trailhead (end of the road), as in the demonstration.</div>`;
   h += `<div class="note">Every input changes the model in a documented way — see <b>Person</b> and <b>Conditions</b> after you compute, or the Method page.</div>`;
   $("p-body").innerHTML = h;
   $("p-foot").innerHTML = `<button class="btn" id="b-cancel">Back</button><button class="btn primary" id="b-compute">Compute probability map</button>`;
   $("b-compute").onclick = () => send("compute", { form: FORM });
+  $("b-wx").onclick = () => { $("b-wx").disabled = true; $("b-wx").textContent = "Fetching current conditions…"; send("fetch_weather", { form: FORM }); };
   $("b-cancel").onclick = () => send("new_mission");
   $("p-body").querySelectorAll(".seg").forEach((s) => s.querySelectorAll("button").forEach((b) => b.onclick = () => {
     const f = s.dataset.f; FORM[f] = f === "teams" ? +b.dataset.v : b.dataset.v;
@@ -656,9 +667,13 @@ function selectedPanel() {
       <div class="row"><span class="k">Spotting chance</span><span class="num">${pct(x.pd, 0)}</span></div>
       <div class="row"><span class="k">Searched</span><span class="num">${x.searched}×</span></div></div>
     <h6>Why this probability</h6><ul class="factors">${x.factors.map(([k, v]) => `<li><b>${esc(k)}</b><span>${esc(v)}</span></li>`).join("")}</ul>
+    <h6>New evidence</h6>
+    <button class="btn" id="b-ext" style="width:100%" ${x.reachable ? "" : "disabled"}>Searched by another team — nothing found</button>
+    <div class="small muted" style="margin-top:6px">Applies Bayes' rule with this cell's spotting chance (${pct(x.pd, 0)}): its probability falls and the rest of the map, including the chance the person is outside the area, rises. Recorded in the Log.</div>
     <div class="small muted" style="margin-top:8px">Computed by the Python agent from the terrain data and the mission inputs; the map only displays it.</div>`;
   $("p-body").innerHTML = h;
   $("b-unsel").onclick = () => send("select", { r: -1, c: -1 });
+  if ($("b-ext")) $("b-ext").onclick = () => send("external_search", { r: x.cell[0], c: x.cell[1] });
   activeFoot();
 }
 
@@ -684,6 +699,7 @@ function personPanel(kind) {
         <div class="row"><span class="k">Sunset today</span><span class="num">${S.sun.sunset}</span></div>
         <div class="row"><span class="k">Hours since seen</span><span class="num">${S.timing ? S.timing.hours.toFixed(1) : "–"} h</span></div>
         <div class="row"><span class="k">In darkness</span><span class="num">${S.timing ? S.timing.dark.toFixed(1) : "–"} h</span></div>
+        ${S.weather_obs ? `<div class="row"><span class="k">Observed (Open-Meteo)</span><span>${esc(S.weather_obs.text)}, ${S.weather_obs.temperature_c} °C</span></div>` : ""}
         <div class="row"><span class="k">Could have walked</span><span class="num">${S.walk_hours.toFixed(1)} h</span></div></div>`;
   h += `<h6>What these inputs do in the model</h6><ul class="factors">${S.effects.map((e) => `<li><b>Effect</b><span>${esc(e)}</span></li>`).join("")}</ul>
     <div class="note">These are documented model assumptions (see the Method page), not measured facts about this person.</div>`;
@@ -700,6 +716,20 @@ function teamsPanel() {
     h += `<div style="margin-top:8px">${nextCard(e, false)}</div>`;
   }
   h += `<div class="note">Each team takes the option with the highest expected detection per minute. Cells another team is about to search count only at the probability expected after that search, so teams spread out.</div>`;
+  $("p-body").innerHTML = h;
+  activeFoot();
+}
+
+function logPanel() {
+  $("p-head").innerHTML = statusHead();
+  const L = S.log;
+  let h = `<h6>Search effort</h6><div class="facts">` + Object.entries(L.per_team).map(([t, k]) => `<div class="row"><span class="k">Team ${t}</span><span class="num">${k} cell${k === 1 ? "" : "s"}</span></div>`).join("") +
+    `<div class="row"><span class="k">Reported by others</span><span class="num">${L.evidence.length} cell${L.evidence.length === 1 ? "" : "s"}</span></div></div>`;
+  if (L.evidence.length) {
+    h += `<h6>Evidence you entered</h6>` + L.evidence.map((e) => `<div class="row small"><span><span class="num">${clockText(e.t)}</span> · square <span class="ref">${e.square}</span> searched by others, nothing found</span><span class="num nw">${pct(e.p_before, 2)} → ${pct(e.p_after, 2)}</span></div>`).join("");
+  }
+  h += `<h6>Searches (latest first)</h6>` + (L.recent.length ? L.recent.map((r) => `<div class="row small"><span><span class="num">${clockText(r.t)}</span> · Team ${r.team} · square <span class="ref">${r.square}</span></span><span class="${r.found ? "" : "muted"}">${r.found ? "<b>found</b>" : "not found"}</span></div>`).join("") : `<div class="small muted">No searches yet — press Start search or +30 min.</div>`);
+  h += `<div class="note">Each row is one 100 m cell a team searched at that mission time. Every "not found" lowered that cell's probability by Bayes' rule. The search outcomes are simulated in this demonstration.</div>`;
   $("p-body").innerHTML = h;
   activeFoot();
 }
@@ -727,7 +757,7 @@ function dataPanel() {
     <h6>What is simulated or assumed</h6><ul class="factors">
       <li><b>Person</b><span>The missing person and all search outcomes are simulated. The demonstration is not a real incident.</span></li>
       <li><b>Behaviour</b><span>Distance profiles, walking fractions, stayed-put shares and weather effects are illustrative model assumptions.</span></li>
-      <li><b>Weather</b><span>Chosen by the user; no live weather is used.</span></li></ul>
+      <li><b>Weather</b><span>Chosen by the user, or taken from Open-Meteo's current conditions for the last-seen point when the user asks (CC BY 4.0). No forecast is used.</span></li></ul>
     <div class="note warn">Decision support for trained responders, not a replacement for emergency services. In an emergency in India call 112.</div>`;
   $("p-body").innerHTML = h;
   if (S.stage === "active") activeFoot(); else $("p-foot").innerHTML = "";
@@ -750,7 +780,7 @@ function renderPanel() {
   if (S.stage === "setup") { if (tab === "data") dataPanel(); else setupPanel(); return; }
   const keep = $("p-body").scrollTop;
   if (S.selected && tab === "overview") selectedPanel();
-  else ({ overview: overviewPanel, person: () => personPanel("person"), conditions: () => personPanel("conditions"), teams: teamsPanel, reasoning: reasoningPanel, data: dataPanel }[tab] || overviewPanel)();
+  else ({ overview: overviewPanel, person: () => personPanel("person"), conditions: () => personPanel("conditions"), teams: teamsPanel, log: logPanel, reasoning: reasoningPanel, data: dataPanel }[tab] || overviewPanel)();
   const selKey = S.selected ? S.selected.cell.join(",") : null;
   if (selKey === lastSel) $("p-body").scrollTop = keep;
   lastSel = selKey;

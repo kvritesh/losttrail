@@ -174,3 +174,35 @@ def test_explanations_match_the_agent():
     shares = route_shares(sc.terrain, sim.agent.belief.p)
     assert shares and all(0 <= s["share"] <= 1 for s in shares)
     assert shares == sorted(shares, key=lambda s: -s["share"])
+
+
+def test_entered_evidence_is_a_bayes_update():
+    from ui.mission_view import DEMO, anchor_cell, build_mission, report_external_search, search_log
+    m = build_mission(anchor_cell(DEMO["anchor"]), DEMO["form"], seed=2026)
+    b, t = m["sim"].agent.belief, m["sim"].scenario.terrain
+    cell = tuple(int(v) for v in np.unravel_index(int(np.argmax(b.p)), b.p.shape))
+    p, out, pd = float(b.p[cell]), float(b.outside), float(t.pd[cell])
+    report_external_search(m, cell)
+    assert b.p[cell] == pytest.approx(p * (1 - pd) / (1 - p * pd))
+    assert b.outside == pytest.approx(out / (1 - p * pd)) and b.p.sum() + b.outside == pytest.approx(1.0)
+    log = search_log(m)
+    assert log["evidence"][0]["square"] and log["evidence"][0]["p_after"] < log["evidence"][0]["p_before"]
+
+
+def test_weather_codes_map_to_documented_conditions():
+    from losttrail.weather import condition_from
+    assert condition_from(0) == "clear" and condition_from(3) == "clear"
+    assert condition_from(45) == "fog" and condition_from(2, visibility_m=400) == "fog"
+    assert condition_from(63) == "rain" and condition_from(81) == "rain" and condition_from(95) == "rain"
+    assert condition_from(73) == "snow" and condition_from(86) == "snow"
+
+
+def test_weather_fetch_failure_raises_for_the_fallback(monkeypatch):
+    import urllib.request
+    from losttrail import weather
+
+    def offline(*a, **k):
+        raise urllib.error.URLError("no network")
+    monkeypatch.setattr(urllib.request, "urlopen", offline)
+    with pytest.raises(urllib.error.URLError):
+        weather.fetch_current(32.26, 76.35)

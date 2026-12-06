@@ -14,4 +14,6 @@ Built by `scripts/build_region.py` (processing steps are recorded in `region.jso
 * The DEM is a surface model: elevations include tree canopy and buildings.
 * OSM data is community-mapped; completeness and accuracy in this area were not verified in the field.
 * The missing person, the search outcomes and the demonstration mission are simulated, not real incidents.
+* Optional current conditions come from Open-Meteo (https://open-meteo.com, CC BY 4.0), queried only when the user
+  presses *Use current conditions here*; only the coordinates of the last-seen point are sent.
 * MapLibre GL JS 4.7.1 is bundled in `ui/mapview/vendor/` under its BSD-3-Clause licence (`LICENSE.txt`).

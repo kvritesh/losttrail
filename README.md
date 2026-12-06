@@ -93,7 +93,7 @@ pip install -r requirements.txt
 | Task | Command |
 |---|---|
 | Launch the dashboard (http://localhost:8501) | `streamlit run app.py` |
-| Run the 71 tests | `python -m pytest -q` |
+| Run the 74 tests | `python -m pytest -q` |
 | Rebuild the Triund region from public data (cached; needs `pip install rasterio pyproj shapely`) | `python scripts/build_region.py` |
 | Re-run the real-terrain experiments (~4 min) | `python -m experiments.run_region` |
 | Re-run all experiments (~9 min with 24 processes) | `python -m experiments.run_experiments` |
@@ -102,7 +102,7 @@ pip install -r requirements.txt
 | Recompute statistics and figures | `python -m experiments.analyse` |
 | Rebuild the PDF report | `python scripts/build_report.py` |
 | Recapture screenshots (dashboard on port 8517) | `python scripts/capture_screenshots.py` |
-| Scripted browser checks (54): Mission journey incl. offline, every Benchmark action, settings persistence, 2D fallback, window sizes, console errors (dashboard on port 8517) | `python scripts/check_ui.py` |
+| Scripted browser checks (58): Mission journey incl. offline browser, every Benchmark action, settings persistence, 2D fallback, window sizes, console errors (dashboard on port 8517) | `python scripts/check_ui.py` |
 
 Pre-computed results are included in `results/`, so the Evidence page works straight after cloning. The 3D view
 loads three.js from the jsDelivr CDN, so it needs internet access; without it the app shows the 2D map.
@@ -125,16 +125,20 @@ experiments), **Evidence**, **Past incidents** and **Method**.
 * **Start** — search a named place, click the map, or load the **demonstration mission** (a clearly labelled
   simulated case at the Triund campsite).
 * **Setup** — last-seen time and current time (LostTrail computes hours in darkness from sunset at Triund), age group,
-  fitness, experience, injury, warm layers, torch, bright clothing, weather and the number of teams. Every input has a
-  documented effect on the model (see Method or `docs/model_v3.md`).
+  fitness, experience, injury, warm layers, torch, bright clothing, weather (or *Use current conditions here* from
+  Open-Meteo) and the number of teams. Every input has a documented effect on the model (see Method or
+  `docs/model_v3.md`).
 * **Briefing** (right panel) — where the person probably is (areas holding 50 % and 80 %, chance outside the mapped
   area, chance found so far), the **next recommended action** with its explanation (chance in the target cell,
   spotting chance, walking time, chance of a find along the route, runner-up and most-probable alternatives),
   probability near each mapped route, and what changed after each update. Click any cell for **why it has its
   probability** (distance, terrain preferences, walking-time limit, stayed-put share, searches so far) and how it
   compares with its neighbours.
-* **Rail** — Mission, Person, Conditions, Teams, Reasoning (agent loop, Bayes update, decision rule with current
-  numbers), Data (what is real and what is simulated), and links to Evidence, Method and Benchmark.
+* **Rail** — Mission, Person, Conditions, Teams, Log (every search by team, time and outcome, plus evidence you
+  entered), Reasoning (agent loop, Bayes update, decision rule with current numbers), Data (what is real and what is
+  simulated), and links to Evidence, Method and Benchmark.
+* **New evidence** — on a selected cell, *Searched by another team — nothing found* applies Bayes' rule with that
+  cell's spotting chance and is recorded in the Log.
 
 ### Benchmark page (v2, synthetic terrain)
 
@@ -187,6 +191,7 @@ The v2 search screen, unchanged: one terrain map and a briefing panel, with **Se
 | ![Method](screenshots/07_method.png) | ![Technical reference](screenshots/10_technical_reference.png) |
 | ![Mission landing](screenshots/11_mission_landing.png) | ![Selected cell explanation](screenshots/13_mission_cell.png) |
 | ![Mission setup](screenshots/14_mission_setup.png) | ![3D terrain](screenshots/15_mission_3d.png) |
+| ![Team assignments](screenshots/16_mission_teams.png) | ![Search log](screenshots/17_mission_log.png) |
 
 ### How the app is built
 
@@ -208,12 +213,13 @@ but the geometry is **not** DisasterReady's generator: it is exactly the terrain
 you see is what the model uses. Rendering is on demand (only when the camera moves or the data changes), shadows
 are computed once per scenario and trees are instanced, so it runs smoothly on an ordinary laptop.
 
-### Why there is no weather panel
+### Weather
 
-The terrain is synthetic, so live weather would have to be attached to a place that does not exist — that would be
-presenting invented conditions as data. A "simulated weather" panel would add fiction without changing what the
-model computes. Weather would become meaningful only with a real-terrain version, where it could change detection
-probabilities (visibility) and walking speeds; that is listed as future work.
+On the synthetic Benchmark terrain there is no weather panel: live weather would be attached to a place that does not
+exist. On the real-terrain Mission page weather is meaningful: the user chooses clear, rain, fog or snow, or presses
+*Use current conditions here* to take Open-Meteo's current observation for the last-seen point (only the coordinates
+are sent; CC BY 4.0). Each condition has documented effects on walking speed, searchers' sweep width and the chance
+of sheltering in place; temperature and wind are shown for context only.
 
 ## Historical incident records
 
@@ -246,7 +252,7 @@ losttrail/        config, terrain, pathfinding (A*, Dijkstra), belief (prior, Ba
                   region (real terrain -> Terrain), behaviour (opt-in v3 mission model), explain (explanations)
 experiments/      run_experiments.py (parallel paired suites), analyse.py (statistics, bootstrap CIs, figures)
 results/          raw per-episode CSVs (incl. dev tuning runs), summary.json/.md, run_meta.json, figures/
-tests/            71 pytest tests (agent, statistics, segments, historical prior, UI helpers, panel state, v3 region
+tests/            74 pytest tests (agent, statistics, segments, historical prior, UI helpers, panel state, v3 region
                   data, mission model, explanations, and a check that saved v2 results reproduce exactly)
 app.py            Streamlit app: pages, Mission and Benchmark action handling, 2D view
 ui/               theme tokens + CSS, plain-language components, 2D map and evidence figures,
@@ -273,12 +279,13 @@ real deployments would add an explicit "stayed put" probability. See §8 of the 
 v3 (opt-in) addresses three of these on real terrain — a walking-time limit, an explicit stayed-put share and a
 probability that the person is outside the mapped area — but its behaviour and weather effects are assumptions, not
 fitted to data (we did not find a public dataset of Indian lost-person incidents). Further v3 limits: one region; the
-DEM is a surface model (includes canopy); OSM completeness is unverified; no live weather; the person is simulated.
+DEM is a surface model (includes canopy); OSM completeness is unverified; weather is one current observation or a
+user choice (no forecast); the person is simulated.
 Decision support for trained responders, not a replacement for emergency services (India: call 112).
 
 **Data attribution (v3):** Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018,
 provided under COPERNICUS by the European Union and ESA · ESA WorldCover 10 m 2021 (CC BY 4.0) · © OpenStreetMap
-contributors (ODbL) · MapLibre GL JS (BSD-3-Clause). Details: [`data/regions/triund/SOURCES.md`](data/regions/triund/SOURCES.md).
+contributors (ODbL) · MapLibre GL JS (BSD-3-Clause) · optional current conditions: Open-Meteo (CC BY 4.0). Details: [`data/regions/triund/SOURCES.md`](data/regions/triund/SOURCES.md).
 
 ## References
 

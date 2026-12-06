@@ -63,6 +63,12 @@ def mission(browser, offline=False):
         fr.locator("#demo").click(); settle(page, 3000)
         st = mapframe(page).evaluate("S && S.p ? S.p.length : 0")
         check("Offline: demonstration mission computes and draws without internet", st == 75 * 75 and exceptions(page) == 0)
+        fr.locator("#b-edit").click(); settle(page, 2000)
+        fr.locator("#b-wx").click(); settle(page, 9000)
+        body = fr.locator("#p-body").inner_text()      # the Python server (not the browser) calls Open-Meteo
+        check("Offline browser: conditions button still works (server fetch or manual fallback)",
+              "condition set to" in body or "Could not reach Open-Meteo" in body,
+              "server online: observed" if "condition set to" in body else "fallback shown")
         errors = [e for e in errors if "net::ERR_FAILED" not in e and "Failed to load resource" not in e]
         check("Offline: no errors from the app itself", not errors, "; ".join(e[:90] for e in errors[:3]))
         page.close()
@@ -83,6 +89,11 @@ def mission(browser, offline=False):
     body = fr.locator("#p-body").inner_text()
     check(tag + "clicking a cell explains its probability", "WHY THIS PROBABILITY" in body.upper()
           and fr.locator(".factors li").count() >= 2, f"{fr.locator('.factors li').count()} factors")
+    before = mapframe(page).evaluate("S.selected.p")
+    fr.locator("#b-ext").click(); settle(page, 2500)
+    after = mapframe(page).evaluate("S.selected.p")
+    check(tag + "entered evidence ('searched by another team') lowers the cell by Bayes' rule", after < before,
+          f"{before * 100:.2f} % -> {after * 100:.2f} %")
     fr.locator("#b-unsel").click(); settle(page, 2000)
     fr.locator("#b-adv").click(); settle(page, 2500)
     check(tag + "+30 min advances the mission clock", fr.locator(".clock").inner_text().startswith("0:3"), fr.locator(".clock").inner_text())
@@ -91,6 +102,7 @@ def mission(browser, offline=False):
     c1 = fr.locator(".clock").inner_text(); page.wait_for_timeout(1500)
     check(tag + "start and pause", fr.locator("#b-play").inner_text().strip() == "Continue" and c1 == fr.locator(".clock").inner_text(), c1)
     for t, word in (("person", "WHAT THESE INPUTS DO"), ("conditions", "SUNSET"), ("teams", "TEAM ASSIGNMENTS"),
+                    ("log", "EVIDENCE YOU ENTERED"),
                     ("reasoning", "DECISION RULE"), ("data", "WHAT IS REAL"), ("overview", "WHERE THE PERSON")):
         fr.locator(f".ri[data-tab={t}]").click(); page.wait_for_timeout(500)
         check(tag + f"rail tab '{t}'", word in fr.locator("#p-body").inner_text().upper())
@@ -98,6 +110,10 @@ def mission(browser, offline=False):
     check(tag + "3D terrain toggles on", "on" in (fr.locator("#d3").get_attribute("class") or ""))
     fr.locator("#d3").click(); page.wait_for_timeout(1200)
     fr.locator("#b-edit").click(); settle(page, 2000)
+    fr.locator("#b-wx").click(); settle(page, 9000)
+    body = fr.locator("#p-body").inner_text()
+    check(tag + "current conditions from Open-Meteo (or a clear offline fallback)", "condition set to" in body or "Could not reach Open-Meteo" in body,
+          "observed" if "condition set to" in body else "offline fallback")
     fr.locator(".seg[data-f=weather] button", has_text="Snow").click()
     fr.locator("#b-compute").click(); settle(page, 3000)
     check(tag + "edit and recompute with new inputs", "snow" in fr.locator("#p-head").inner_text())

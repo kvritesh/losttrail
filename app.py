@@ -215,17 +215,35 @@ if page == "Mission":
                       playing=False)
         elif kind == "set_form":
             mv["form"] = _clean_form(act.get("form"), mv["form"])
+        elif kind == "fetch_weather" and mv["lkp"]:
+            from losttrail.region import load_region
+            from losttrail.weather import fetch_current
+            mv["form"] = _clean_form(act.get("form"), mv["form"])
+            lon, lat = mv_ui.cell_center(mv["lkp"])
+            try:
+                obs = fetch_current(lat, lon, float(load_region("triund")[1]["elevation"][mv["lkp"]]))
+                mv["form"]["weather"] = obs["condition"]
+                mv["weather_obs"] = obs
+            except Exception as e:  # noqa: BLE001 - offline or service unavailable: the user chooses manually
+                mv["weather_obs"] = {"error": f"Could not reach Open-Meteo ({type(e).__name__}). Choose the conditions "
+                                              f"yourself; the demonstration works offline."}
         elif kind == "compute" and mv["lkp"]:
             mv["form"] = _clean_form(act.get("form"), mv["form"])
             mv.update(m=mv_ui.build_mission(mv["lkp"], mv["form"]), stage="active", selected=None, playing=False)
+            obs = mv.get("weather_obs")
+            mv["m"]["weather_obs"] = obs if obs and not obs.get("error") and obs["condition"] == mv["form"]["weather"] else None
         elif kind == "edit" and mv["lkp"]:
             mv.update(stage="setup", playing=False)
         elif kind == "new_mission":
-            mv.update(stage="landing", lkp=None, m=None, selected=None, playing=False, form=dict(mv_ui.DEFAULT_FORM))
+            mv.update(stage="landing", lkp=None, m=None, selected=None, playing=False, form=dict(mv_ui.DEFAULT_FORM),
+                      weather_obs=None)
         elif kind == "restart" and m:
             mv.update(m=mv_ui.build_mission(mv["lkp"], mv["form"], seed=m["seed"]), selected=None, playing=False)
         elif kind == "select" and m:
             mv["selected"] = cell_arg()
+        elif kind == "external_search" and m and cell_arg():
+            m["snap"] = mv_ui.snapshot(m)
+            mv_ui.report_external_search(m, cell_arg())
         elif kind == "advance" and m and not m["sim"].done:
             m["snap"] = mv_ui.snapshot(m)
             m["sim"].run_until(m["sim"].t + 30)
@@ -240,8 +258,9 @@ if page == "Mission":
         if mv["playing"] and m and m["sim"].done:
             mv["playing"] = False
             st.rerun()
-        mv_ui.mapview(mv_ui.mission_state(mv["stage"], mv["lkp"], mv["form"], m, mv["selected"], mv["playing"],
-                                          mv["reveal"]), key="mission_map")
+        state = mv_ui.mission_state(mv["stage"], mv["lkp"], mv["form"], m, mv["selected"], mv["playing"], mv["reveal"])
+        state["weather_obs"] = (m or {}).get("weather_obs") if mv["stage"] == "active" else mv.get("weather_obs")
+        mv_ui.mapview(state, key="mission_map")
 
     mission_page()
 
@@ -634,7 +653,7 @@ if page == "Method":
         {"Input": "Injured", "Effect": f"Walking speed x {bh.INJURED_SPEED}; stayed-put share +{bh.STAY_INJURED}"},
         {"Input": "Warm layers or shelter", "Effect": f"In bad weather, stayed-put share +{bh.STAY_SHELTER_BAD_WEATHER}"},
         {"Input": "Bright clothing", "Effect": f"Searchers' sweep width x {bh.BRIGHT_CLOTHING_SWEEP}"},
-        {"Input": "Weather (rain / fog / snow)", "Effect": "Walking time x " + " / ".join(f"{bh.WEATHER[w][0]}" for w in ("rain", "fog", "snow")) + "; sweep width x " + " / ".join(f"{bh.WEATHER[w][1]}" for w in ("rain", "fog", "snow")) + "; stayed-put +" + " / ".join(f"{bh.WEATHER[w][2]}" for w in ("rain", "fog", "snow"))},
+        {"Input": "Weather (rain / fog / snow; chosen, or current conditions from Open-Meteo)", "Effect": "Walking time x " + " / ".join(f"{bh.WEATHER[w][0]}" for w in ("rain", "fog", "snow")) + "; sweep width x " + " / ".join(f"{bh.WEATHER[w][1]}" for w in ("rain", "fog", "snow")) + "; stayed-put +" + " / ".join(f"{bh.WEATHER[w][2]}" for w in ("rain", "fog", "snow"))},
         {"Input": "Roads and villages", "Effect": f"Probability x {bh.BUILT_ROAD_AFFINITY}: someone who reaches one is usually no longer missing"},
         {"Input": "Mapped area edge", "Effect": "Probability outside the 7.5 km square, from the distance model in 36 directions limited by walking time; it grows as searches inside find nothing"},
     ])

@@ -77,6 +77,9 @@ def mission_shots(browser, out, w, h):
     page.mouse.move(4, 4)
     page.wait_for_timeout(1200)
     page.screenshot(path=out / "16_mission_teams.png")
+    fr.locator(".ri[data-tab=log]").click()
+    page.wait_for_timeout(1000)
+    page.screenshot(path=out / "17_mission_log.png")
     fr.locator(".ri[data-tab=overview]").click()
     fr.locator("#d3").click()
     page.wait_for_timeout(4000)
@@ -94,7 +97,11 @@ def mission_shots(browser, out, w, h):
     box = fr.locator("#map").bounding_box()
     page.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.52)
     settle(page, 3000)
+    fr.locator("#b-wx").click()                 # current conditions (Open-Meteo), or the offline fallback note
+    settle(page, 8000)
+    fr.locator("#p-body").evaluate("el => el.scrollTo(0, el.scrollHeight)")
     page.mouse.move(4, 4)
+    page.wait_for_timeout(600)
     page.screenshot(path=out / "14_mission_setup.png")
     page.close()
 

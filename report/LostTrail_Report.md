@@ -564,16 +564,17 @@ interactive examples and assumptions) is kept in a collapsed *Technical referenc
 agent; 28 % of subjects were found outside the planned search area and 75 % of missions closed the same day; *Method* explains the
 reasoning with interactive examples.
 
-**Testing.** 71 automated tests cover: the Bayes update against hand-computed values, the two-pass closed form and
+**Testing.** 74 automated tests cover: the Bayes update against hand-computed values, the two-pass closed form and
 zero-detection invariance; validity of the priors; A\* optimality against Dijkstra on random grids; agreement of the
 Dijkstra travel-time field with A\*; terrain reproducibility and robustness across 120 seeds; reachability of the
 person and LKP; detection bounds; strict information hiding; deterministic simulations for every strategy and every
 ablation variant; valid moves and time budget; correct utility ranking; map squares (exact sums, containment classes, grid references); the historical prior (density normalisation, shrinkage weight, pooling and skipping of bad records, haversine distances, labelling of the synthetic demo set); and the interface helpers (formatting, map labels matching the belief, "what changed" summaries, and figures built from the saved results); the data sent to the 3D view (that it carries the model's real elevation, containment field, searched cells and markers); the briefing panel's state (that its probability areas, search coverage, next action and selected square are taken from the model) and the presence of every Search action in the component; and, for version 3, the real-terrain data (metadata, no voids, streams below their surroundings, passable trails, cliff rule), the opt-in mission model (a normalised distribution, the walking-time limit, every documented input effect, Bayes' rule with an outside share), the explanations (assignment explanations match the agent's decision and its utility), and a regression test that re-runs saved Experiment A scenarios and reproduces their metrics exactly.
 
 The interface was also checked with scripted browser tests (`scripts/check_ui.py`, Playwright with Microsoft Edge,
-54 checks): on the version 3 Mission page, the landing, place search, demonstration mission, cell explanations, time
-controls, every rail tab, 3D, editing and recomputing, choosing a last-seen point, navigation, three window sizes, and
-a run with every internet request blocked (the mission map works offline); on the Benchmark page, every Search action,
+58 checks): on the version 3 Mission page, the landing, place search, demonstration mission, cell explanations,
+entered evidence, time controls, every rail tab, the current-conditions button, 3D, editing and recomputing, choosing
+a last-seen point, navigation, three window sizes, and a run with every browser request to the internet blocked (the
+mission map works offline); on the Benchmark page, every Search action,
 navigation between pages, the manual 2D views, settings keeping their values across page changes, the automatic 2D
 fallback with the 3D library blocked, window sizes from 1280 × 720 to 1920 × 1080 and the absence of browser console
 errors.
@@ -607,7 +608,9 @@ the cells then hold the rest, and Bayes' rule makes the outside share grow after
 input has one documented effect: age group selects the behaviour profile; fitness multiplies walking speed
 (0.7/1.0/1.2); experience multiplies trail preference (0.8/1.0/1.3); an injury slows walking (× 0.4) and raises the
 stayed-put share (+0.35); warm layers raise it in bad weather; bright clothing widens searchers' sweep width (× 1.25);
-rain, fog and snow slow walking, reduce sweep width and raise the stayed-put share. These values are illustrative
+rain, fog and snow slow walking, reduce sweep width and raise the stayed-put share. The weather can be chosen or
+taken from Open-Meteo's current observation for the last-seen point (WMO weather code and visibility mapped to the
+four conditions). These values are illustrative
 assumptions (we did not find a public dataset of Indian lost-person incidents); `docs/model_v3.md` lists them all.
 
 **Explanations.** Python computes every explanation from the model: for a selected cell, its probability, rank,
@@ -615,7 +618,9 @@ comparison with its neighbours and the factors (distance, terrain preference, wa
 searches so far) behind it; for each team, the agent's own ranked candidates — chance in the target cell, spotting
 chance, walking time, chance of a find along the A\* route, utility, and the runner-up and most probable alternatives
 with their rates relative to the chosen option; and the share of the current probability near each named OSM route.
-The browser only draws these values.
+A log lists every search by mission time, team, square and outcome, and the coordinator can enter evidence from
+outside the simulation — another party searched a cell and found nothing — which is applied with the same Bayes
+update. The browser only draws these values.
 
 **Interface.** The Mission page is map-first: a full-screen topographic map built from the region files (land
 cover, hillshade, contours, OSM layers, a 500 m search grid and the probability layer, optional 3D relief) asks where
@@ -636,7 +641,8 @@ Galu Devi trailhead, an 8-hour period, simulated missing people with last-seen p
 The original agent's advantage over fixed patterns holds on real terrain. In R2 the simulated person follows the
 mission model, so R2a measures the value of the new inputs when their assumptions hold; under mismatch (R2b) the gain
 shrinks and is only borderline significant. Limitations: one region; a surface rather than bare-earth DEM; assumed
-behaviour and weather effects; no live weather; unverified OSM completeness; simulated people.
+behaviour and weather effects; weather from a single current observation or the user (no forecast); unverified OSM
+completeness; simulated people.
 
 ## 11. Conclusion and Future Work
 
@@ -653,7 +659,7 @@ left the area are modelled explicitly.
 
 Future work: a motion model for a moving person (a prediction step P ← P·M before each update, i.e. a Bayes filter);
 behaviour parameters and sweep widths measured for Indian terrain instead of assumed; a bare-earth elevation model and
-more regions; live weather; drones and thermal cameras as additional sensors with their own detection functions; and
+more regions; weather forecasts; drones and thermal cameras as additional sensors with their own detection functions; and
 non-myopic planning, for example Monte Carlo tree search over multi-step routes.
 
 ## 12. References
@@ -680,6 +686,8 @@ non-myopic planning, for example Monte Carlo tree search over multi-step routes.
     (accessed 6 Dec 2026).
 13. OpenStreetMap contributors. *OpenStreetMap*, data retrieved through the Overpass API on 6 Dec 2026. ODbL 1.0.
     https://www.openstreetmap.org/copyright
+14. Open-Meteo. *Weather Forecast API* (current conditions), CC BY 4.0. https://open-meteo.com (optional; queried
+    only when the user asks).
 
 <div class="page-break"></div>
 
@@ -741,7 +749,7 @@ distribution, ground searched, the chance found so far and the next recommended 
 
 ![Mission setup](../screenshots/14_mission_setup.png)
 
-<p class="caption">A14. Mission setup after choosing the last-seen point: timing with darkness from sunset at Triund, person and condition inputs.</p>
+<p class="caption">A14. Mission setup after choosing the last-seen point: timing with darkness from sunset at Triund, person inputs, and conditions (optionally from Open-Meteo's current observation).</p>
 
 ![3D terrain](../screenshots/15_mission_3d.png)
 
@@ -750,6 +758,10 @@ distribution, ground searched, the chance found so far and the next recommended 
 ![Team assignments](../screenshots/16_mission_teams.png)
 
 <p class="caption">A16. Team assignments, each explained from the agent's own ranked candidates.</p>
+
+![Search log](../screenshots/17_mission_log.png)
+
+<p class="caption">A17. The search log: every search by mission time, team, square and outcome, and evidence entered by the coordinator.</p>
 
 ## 14. Appendix B — How to Run
 
@@ -761,7 +773,7 @@ python -m venv .venv
 pip install -r requirements.txt
 
 streamlit run app.py                       dashboard at http://localhost:8501
-python -m pytest -q                        71 tests
+python -m pytest -q                        74 tests
 python scripts/build_region.py             rebuild the Triund region (cached inputs; needs rasterio, pyproj, shapely)
 python -m experiments.run_region           real-terrain experiments (results/region/)
 python scripts/check_ui.py                 browser checks (app running on port 8517)
