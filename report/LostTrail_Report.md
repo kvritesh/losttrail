@@ -1,9 +1,11 @@
 # LostTrail: An Intelligent Bayesian Search & Rescue Agent
 
 **Course:** Artificial Intelligence — CIA-3 Practical Assignment
-**Team:** [Name 1 (Reg. No.)], [Name 2 (Reg. No.)]
-**Submitted to:** [Faculty name] · **Date:** 7 December 2026
-**Repository:** [GitHub URL]
+**Team members (name, register no.):** ______________________________________________
+
+**Submitted to:** ______________________________ · **Date:** 7 December 2026
+
+**Repository:** https://github.com/kvritesh/losttrail
 
 ---
 

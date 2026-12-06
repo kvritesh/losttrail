@@ -6,3 +6,8 @@ venv/
 .DS_Store
 report/*.html
 .edge-tmp/
+.env
+*.env
+*.log
+.idea/
+.vscode/

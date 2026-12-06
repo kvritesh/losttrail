@@ -65,13 +65,22 @@ p = 0.077, 0.27). Not-found runs count as 8 h in the time column.
 
 ## Run it
 
+Requires Python 3.10 or newer.
+
 ```bash
+git clone https://github.com/kvritesh/losttrail.git
+cd losttrail
+python -m venv .venv
+.venv\Scripts\activate                       # Windows  (macOS/Linux: source .venv/bin/activate)
 pip install -r requirements.txt
+
 streamlit run app.py                         # dashboard at http://localhost:8501
 python -m pytest -q                          # 24 tests
 python -m experiments.run_experiments        # 100 paired scenarios x 2 experiments (~2-3 min)
 python -m experiments.analyse                # statistics + figures in results/
 ```
+
+Pre-computed results are already in `results/`, so the dashboard's Experiments tab works straight after cloning.
 
 ## Dashboard
 
