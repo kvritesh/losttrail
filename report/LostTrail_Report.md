@@ -44,8 +44,8 @@ Version 3 runs the same, unchanged agent on **real terrain around Triund (Himach
 elevation, land-cover and OpenStreetMap data, with a map-first mission interface and an **opt-in mission model**
 (walking-time limit, stayed-put share, probability outside the mapped area, and documented effects of person and
 weather inputs). On 300 paired real-terrain scenarios with simulated missing people, the original agent found the
-person in 34.7 % of cases against 12.7 % for the expanding square; with the mission model it found 47.3 % against
-39.7 % for the original starting map (+7.7 percentage points, 95 % CI +3.0 to +12.0).
+person in 34.7 % of cases against 12.7 % for the expanding square; with the mission model it found 47.0 % against
+38.0 % for the original starting map (+9.0 percentage points, 95 % CI +4.7 to +13.3).
 
 <div class="toc" markdown="1">
 
@@ -635,12 +635,12 @@ Galu Devi trailhead, an 8-hour period, simulated missing people with last-seen p
 | Experiment | Found | Paired difference (95 % CI) | McNemar p |
 |---|---|---|---|
 | R1 original agent: Bayesian / expanding square / lawnmower | 34.7 % / 12.7 % / 3.7 % | +22.0 pp (+17.0, +27.3) vs expanding square | 1.3 × 10⁻¹⁶ |
-| R2a mission model vs original starting map (model correct) | 47.3 % vs 39.7 % | +7.7 pp (+3.0, +12.0) | 0.0014 |
-| R2b same, person wanders 30 % further than assumed | 41.7 % vs 37.0 % | +4.7 pp (+0.3, +9.0) | 0.049 |
+| R2a mission model vs original starting map (model correct) | 47.0 % vs 38.0 % | +9.0 pp (+4.7, +13.3) | 0.00014 |
+| R2b same, person wanders 30 % further than assumed | 39.7 % vs 33.0 % | +6.7 pp (+2.3, +11.0) | 0.0045 |
 
 The original agent's advantage over fixed patterns holds on real terrain. In R2 the simulated person follows the
 mission model, so R2a measures the value of the new inputs when their assumptions hold; under mismatch (R2b) the gain
-shrinks and is only borderline significant. Limitations: one region; a surface rather than bare-earth DEM; assumed
+shrinks to +6.7 points but remains significant. Limitations: one region; a surface rather than bare-earth DEM; assumed
 behaviour and weather effects; weather from a single current observation or the user (no forecast); unverified OSM
 completeness; simulated people.
 

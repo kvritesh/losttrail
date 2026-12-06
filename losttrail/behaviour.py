@@ -135,9 +135,16 @@ def context_prior(terrain, ctx: MissionContext, profile: Profile = None):
                   if t > 0]
             d_km = min(ts) * cell_km
             near = np.abs(np.angle(np.exp(1j * (ang - th)))) <= math.radians(10)
-            reach_edge = float(g_edge[near].max()) if near.any() else 0.0
+            if d_km < cell_km or not near.any():      # the ray leaves the map at once: use the walking limit at the LKP
+                reach_edge = float(g[lr, lc])
+            else:
+                reach_edge = float(g_edge[near].max())
             vals.append((1.0 - _lognormal_cdf(d_km, prof.median_km, prof.sigma)) * reach_edge)
-        outside = (1 - s) * float(np.mean(vals))
+        X = float(np.mean(vals))                  # share of the MOVING mass that is beyond the edge
+        outside = (1 - s) * X
+        # keep the stayed-put share s exactly: the cells hold (1 - s)(1 - X) moving mass and s stayed-put mass
+        if outside > 0:
+            p = ((1 - s) * (1 - X) * M + s * S) / (1 - outside)
 
     comps = {"D": D, "A": A, "g": g, "tau_h": tau_h, "S": S, "stay_share": s, "walk_hours": T,
              "speed": person_speed(ctx), "profile": prof, "outside": outside}

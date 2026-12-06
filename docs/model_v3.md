@@ -102,11 +102,11 @@ Every explanation is computed from the model's own quantities:
 | Experiment | Result |
 |---|---|
 | R1 — original model on real terrain | Bayesian 34.7 %, expanding square 12.7 %, lawnmower 3.7 %; Bayesian vs expanding square +22.0 pp (95 % CI +17.0 to +27.3), McNemar p ≈ 1e-16 |
-| R2a — v3 model, model correct | v3 47.3 %, v2 39.7 %, expanding square 26.0 %; v3 vs v2 +7.7 pp (+3.0 to +12.0), p = 0.0014 |
-| R2b — v3 model, person wanders 30 % further | v3 41.7 %, v2 37.0 %, expanding square 26.7 %; v3 vs v2 +4.7 pp (+0.3 to +9.0), p = 0.049 (borderline) |
+| R2a — v3 model, model correct | v3 47.0 %, v2 38.0 %, expanding square 27.7 %; v3 vs v2 +9.0 pp (+4.7 to +13.3), p = 0.00014 |
+| R2b — v3 model, person wanders 30 % further | v3 39.7 %, v2 33.0 %, expanding square 27.3 %; v3 vs v2 +6.7 pp (+2.3 to +11.0), p = 0.0045 |
 
 In R2 the simulated person follows the v3 behaviour model, so R2a tests the value of the new inputs when their
-assumptions hold; R2b shows the gain shrinks (and is only borderline significant) when the person deviates.
+assumptions hold; R2b shows the gain shrinks (+9.0 → +6.7 pp) but remains significant when the person deviates.
 
 ## 6. Limitations
 

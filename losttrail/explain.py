@@ -111,7 +111,9 @@ def assignment_explanations(sim):
         for alt in cands[1:3]:
             ratio = alt["U"] / best["U"] if best["U"] > 0 else 0
             reason = ("more probable but farther" if alt["P"] > best["P"] and alt["T"] > best["T"]
-                      else "less probable" if alt["P"] < best["P"] else "slower to reach")
+                      else "less probable" if alt["P"] < best["P"] and alt["T"] >= best["T"]
+                      else "slower to reach" if alt["T"] > best["T"]
+                      else "less to find along its route")
             e["alternatives"].append({"square": ref(*segment_of(alt["cell"])), "P": alt["P"], "T": alt["T"],
                                       "U_ratio": ratio, "reason": reason})
         # the most probable candidate the agent evaluated (what a "go to the hottest spot" rule would choose),

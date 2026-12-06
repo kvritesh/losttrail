@@ -206,3 +206,33 @@ def test_weather_fetch_failure_raises_for_the_fallback(monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", offline)
     with pytest.raises(urllib.error.URLError):
         weather.fetch_current(32.26, 76.35)
+
+
+def test_darkness_hours_are_counted_once():
+    from datetime import date
+    from ui.mission_view import elapsed_and_dark, sun_times
+    d = date(2026, 12, 7)
+    rise, sset = sun_times(d, 32.266, 76.352)
+    hours, dark, _, _ = elapsed_and_dark("14:30", "18:30", d, 32.266, 76.352)
+    assert hours == pytest.approx(4.0) and dark == pytest.approx((18.5 * 60 - sset) / 60)
+    assert elapsed_and_dark("10:00", "15:00", d, 32.266, 76.352)[1] == 0.0          # all daylight
+    h2, d2, _, _ = elapsed_and_dark("16:00", "08:00", d, 32.266, 76.352)            # across the night
+    assert h2 == pytest.approx(16.0) and d2 == pytest.approx((1440 - sset + rise) / 60)
+    assert 0 <= d2 <= h2
+
+
+def test_review_regressions():
+    from datetime import date
+    from ui.mission_view import STATUS, elapsed_and_dark
+    assert {"FOUND", "TIME_EXHAUSTED", "AREA_CLEARED", "NO_USEFUL_ACTION"} <= set(STATUS)      # all real outcomes
+    assert elapsed_and_dark("14:30", "14:30", date(2026, 12, 7), 32.266, 76.352)[0] == 0.0       # not 24 h
+    ctx = MissionContext(hours_since_seen=8.0)
+    t = region_terrain(lkp=(3, 64))
+    p, out, comps = context_prior(t, ctx)
+    S, s = comps["S"], comps["stay_share"]
+    stay_mass = float((p * (1 - out))[S > S.max() * 0.5].sum())                                 # mass near the LKP
+    assert out > 0 and stay_mass >= s * float(S[S > S.max() * 0.5].sum()) - 1e-9                 # stayed-put share kept
+    rows = {}
+    for lkp in ((0, 40), (1, 40)):            # LKP on the edge vs one cell inside: similar outside share
+        rows[lkp] = context_prior(region_terrain(lkp=lkp), ctx)[1]
+    assert rows[(0, 40)] > 0.5 * rows[(1, 40)]

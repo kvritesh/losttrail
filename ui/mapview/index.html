@@ -393,8 +393,8 @@ function update() {
   $("landing").style.display = st === "landing" && !picking ? "block" : "none";
   $("hint").style.display = picking ? "block" : "none";
   MAP.getCanvas().style.cursor = picking ? "crosshair" : "";
-  document.querySelectorAll(".ri[data-tab]").forEach((b) => { b.disabled = st !== "active" && b.dataset.tab !== "overview" && b.dataset.tab !== "data"; b.classList.toggle("on", b.dataset.tab === tab); });
   if (st !== "active" && !["overview", "data"].includes(tab)) tab = "overview";
+  document.querySelectorAll(".ri[data-tab]").forEach((b) => { b.disabled = st !== "active" && b.dataset.tab !== "overview" && b.dataset.tab !== "data"; b.classList.toggle("on", b.dataset.tab === tab); });
   setTimeout(() => { MAP.resize(); }, 220);
   drawPins(); drawProbability(); drawLegend(); renderPanel();
 }
@@ -443,10 +443,12 @@ function drawProbability() {
   for (const q of S.squares || []) {
     const el = document.createElement("div"); el.className = "sqlab" + (q.cls === 1 ? " m" : "");
     el.textContent = `${q.ref} ${pct(q.p, 1)}`;
+    if (!probOn()) el.style.display = "none";
     markers.squares.push(new maplibregl.Marker({ element: el }).setLngLat(q.lonlat).addTo(MAP));
   }
 }
 
+function probOn() { const cb = document.querySelector('#layers input[data-l=prob]'); return !cb || cb.checked; }
 function drawLegend() {
   const parts = [];
   if (S.p) {
@@ -608,7 +610,7 @@ function nextCard(e, compact) {
     const a = e.alternatives[0], same = a.square === e.square;
     alt += `Runner-up: ${same ? "another cell in the same square" : `square <span class="ref">${a.square}</span>`} (${a.reason}), ${(a.U_ratio * 100).toFixed(1)} % of this rate. `;
   }
-  if (e.hottest) alt += `Going straight to the most probable cell (<span class="ref">${e.hottest.square}</span>, ${pct(e.hottest.P, 2)}, ${hm(e.hottest.T)} away) would give ${(e.hottest.U_ratio * 100).toFixed(0)} % of this rate.`;
+  if (e.hottest) alt += `Going straight to the highest-scoring cell the agent considered (most probable × findable; <span class="ref">${e.hottest.square}</span>, ${pct(e.hottest.P, 2)}, ${hm(e.hottest.T)} away) would give ${(e.hottest.U_ratio * 100).toFixed(0)} % of this rate.`;
   return `<div class="card next"><div class="teamh"><span class="badge">${e.team}</span>Team ${e.team} → square <span class="ref">${e.square}</span></div>
     <div style="margin-top:6px">
       <div class="row"><span class="k">Chance the person is in the target cell</span><span class="num nw">${pct(e.P, 2)}</span></div>
@@ -777,7 +779,15 @@ function activeFoot() {
 
 function renderPanel() {
   if (S.stage === "landing") { $("p-head").innerHTML = $("p-body").innerHTML = $("p-foot").innerHTML = ""; return; }
-  if (S.stage === "setup") { if (tab === "data") dataPanel(); else setupPanel(); return; }
+  if (S.stage === "setup") {
+    if (tab === "data") { dataPanel(); return; }
+    const a = document.activeElement;
+    if (a && a.dataset && a.dataset.f && $("p-body").contains(a) && (a.type === "time" || a.tagName === "TEXTAREA")) {
+      const note = $("p-body").querySelector(".note"); if (note && S.timing) note.innerHTML = `${S.timing.hours.toFixed(1)} h since last seen${S.timing.dark > 0.05 ? `, ${S.timing.dark.toFixed(1)} h of it in darkness` : ""} · sunset ${S.timing.sunset}, sunrise ${S.timing.sunrise} today at Triund (flat-horizon times; ridges darken valleys earlier).`;
+      return;                                  // the user is typing: keep the field and its focus
+    }
+    setupPanel(); return;
+  }
   const keep = $("p-body").scrollTop;
   if (S.selected && tab === "overview") selectedPanel();
   else ({ overview: overviewPanel, person: () => personPanel("person"), conditions: () => personPanel("conditions"), teams: teamsPanel, log: logPanel, reasoning: reasoningPanel, data: dataPanel }[tab] || overviewPanel)();

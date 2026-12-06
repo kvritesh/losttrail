@@ -36,8 +36,8 @@ DEMO = {
               "missing person and the search outcomes are simulated."),
 }
 STATUS = {None: ("Searching", "#2F6B4F"), "FOUND": ("Person found", "#2F6B4F"),
-          "TIME_EXHAUSTED": ("Operational period over", "#B7791F"), "POS_THRESHOLD": ("Area covered", "#B7791F"),
-          "NO_ACTION": ("No useful action left", "#B7791F")}
+          "TIME_EXHAUSTED": ("Operational period over", "#B7791F"), "AREA_CLEARED": ("Area covered", "#B7791F"),
+          "NO_USEFUL_ACTION": ("No useful action left", "#B7791F")}
 
 
 # ------------------------------------------------------------------ geometry helpers
@@ -96,14 +96,12 @@ def _minutes(hhmm):
 def elapsed_and_dark(last_seen, now, d: date, lat, lon):
     """Hours since last seen and the part of them in darkness (between sunset and sunrise)."""
     a, b = _minutes(last_seen), _minutes(now)
-    if b <= a:
+    if b < a:
         b += 24 * 60
     rise, sset = sun_times(d, lat, lon)
-    dark = 0.0
-    for day in (0, 1):
-        for lo, hi in ((day * 1440 - 1440 + sset, day * 1440 + rise), (day * 1440 + sset, day * 1440 + 1440 + rise)):
-            dark += max(0.0, min(b, hi) - max(a, lo))
-    dark = min(dark, b - a)
+    # the three nights a window of up to 24 h can touch: last night, tonight, tomorrow night (each counted once)
+    nights = ((sset - 1440, rise), (sset, 1440 + rise), (1440 + sset, 2880 + rise))
+    dark = sum(max(0.0, min(b, hi) - max(a, lo)) for lo, hi in nights)
     return (b - a) / 60.0, dark / 60.0, rise, sset
 
 
@@ -240,7 +238,7 @@ def mission_state(stage, lkp, form, m=None, selected=None, playing=False, reveal
         route = [pos] + [tuple(x) for x in sim.agent.paths[i]]
         teams.append({"n": i + 1, "lonlat": cell_center(pos), "route": [cell_center(x) for x in route] if len(route) > 1 else [],
                       "active": bool(sim.active[i]) and not sim.done})
-    label, color = STATUS[sim.outcome]
+    label, color = STATUS.get(sim.outcome, (str(sim.outcome).replace("_", " ").title(), "#B7791F"))
     found = None
     if sim.outcome == "FOUND":
         f = (sim.trace[-1]["r"], sim.trace[-1]["c"])

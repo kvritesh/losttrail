@@ -45,8 +45,8 @@ person is simulated (`python -m experiments.run_region`, results in `results/reg
 | Experiment | Found | Paired difference (95 % CI), McNemar p |
 |---|---|---|
 | R1: original agent — Bayesian / expanding square / lawnmower | 34.7 % / 12.7 % / 3.7 % | Bayesian vs expanding square +22.0 pp (+17.0, +27.3), p ≈ 1e-16 |
-| R2a: v3 mission model vs v2 prior (model correct) | 47.3 % vs 39.7 % | +7.7 pp (+3.0, +12.0), p = 0.0014 |
-| R2b: same, person wanders 30 % further than assumed | 41.7 % vs 37.0 % | +4.7 pp (+0.3, +9.0), p = 0.049 (borderline) |
+| R2a: v3 mission model vs v2 prior (model correct) | 47.0 % vs 38.0 % | +9.0 pp (+4.7, +13.3), p = 0.00014 |
+| R2b: same, person wanders 30 % further than assumed | 39.7 % vs 33.0 % | +6.7 pp (+2.3, +11.0), p = 0.0045 |
 
 ![Detection curves](results/figures/detection_curves.png)
 

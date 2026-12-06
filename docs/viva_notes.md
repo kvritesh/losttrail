@@ -17,7 +17,7 @@ expanding-square search and 11.7 % for a lawnmower sweep; both differences have 
 | 1 → 4 teams | Bayesian 20 % → 48 %; expanding square 17 % → 26 % |
 | Ablation | no travel cost −11.0 pp (significant); prob-only shortlist −4.3 pp (significant); prior / detection model / coordination variant: no significant change |
 | Tests | 74 passing (plus 58 scripted browser checks, incl. an offline-browser run) |
-| Real terrain (Triund, v3) | R1: Bayesian 34.7 % vs expanding square 12.7 % (+22.0 pp); R2a: v3 model 47.3 % vs v2 prior 39.7 % (+7.7 pp, CI +3.0 to +12.0); R2b (mismatch): 41.7 % vs 37.0 % (+4.7 pp, p = 0.049) |
+| Real terrain (Triund, v3) | R1: Bayesian 34.7 % vs expanding square 12.7 % (+22.0 pp); R2a: v3 model 47.0 % vs v2 prior 38.0 % (+9.0 pp, CI +4.7 to +13.3); R2b (mismatch): 39.7 % vs 33.0 % (+6.7 pp, p = 0.0045) |
 
 ## Equations to write on the board
 | | |
@@ -247,8 +247,9 @@ cap trail walking was about 40 % too slow; with it the model takes 2.4 h from th
 **Are the route percentages invented?** No: each is the share of the current probability within about 100 m of a
 named OSM route. They overlap, so they can add up to more than 100 %.
 
-**Why is R2b only borderline?** When the person wanders 30 % further than the model assumes, the time limit and
-stayed-put share are partly wrong, so the gain shrinks to +4.7 pp (CI +0.3 to +9.0). That is reported, not hidden.
+**What happens when the model is wrong (R2b)?** When the person wanders 30 % further than the model assumes, the
+time limit and stayed-put share are partly wrong, so the gain shrinks from +9.0 to +6.7 pp (CI +2.3 to +11.0) but stays
+significant (p = 0.0045).
 
 **Does it work offline?** Yes: the map, tiles, contours, OSM layers and MapLibre are local files; a browser check
 blocks every internet request and the demonstration still runs.
