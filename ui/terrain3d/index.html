@@ -116,7 +116,9 @@ scene.background = null;
 scene.fog = new THREE.FogExp2("#F4F1EA", 0.0042);
 const camera = new THREE.PerspectiveCamera(36, wrap.clientWidth / frameHeight, 0.5, 900);
 const HOME = { pos: new THREE.Vector3(22, 60, 72), target: new THREE.Vector3(0, 0, 3) };
-camera.position.copy(HOME.pos);
+// pull the default camera back on narrower canvases so the whole terrain stays in frame
+const homePos = () => HOME.pos.clone().sub(HOME.target).multiplyScalar(Math.max(1, 1.36 / camera.aspect)).add(HOME.target);
+camera.position.copy(homePos());
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(HOME.target);
 controls.enableDamping = true; controls.dampingFactor = 0.08;
@@ -473,7 +475,7 @@ function flyTo(pos, target) {
   if (REDUCED_MOTION) { camera.position.copy(pos); controls.target.copy(target); dirty = true; return; }
   fly = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos.clone(), t1: target.clone(), s: performance.now() };
 }
-document.getElementById("reset").onclick = () => flyTo(HOME.pos, HOME.target);
+document.getElementById("reset").onclick = () => flyTo(homePos(), HOME.target);
 document.getElementById("top").onclick = () => flyTo(new THREE.Vector3(0, 88, 0.01), new THREE.Vector3(0, 0, 0));
 let curH = frameHeight;
 window.addEventListener("resize", () => {
@@ -509,7 +511,11 @@ apply = (a) => {
   if (a.height && a.height !== curH) {
     curH = a.height; renderer.setSize(wrap.clientWidth, curH); camera.aspect = wrap.clientWidth / curH; camera.updateProjectionMatrix();
   }
-  if (a.terrain_sig !== builtSig) { buildTerrain(a); builtSig = a.terrain_sig; firstData = true; }
+  if (a.terrain_sig !== builtSig) {
+    const first = builtSig === null;
+    buildTerrain(a); builtSig = a.terrain_sig; firstData = true;
+    if (first) { camera.aspect = wrap.clientWidth / curH; camera.updateProjectionMatrix(); camera.position.copy(homePos()); controls.target.copy(HOME.target); }
+  }
   update(a);
   msg.style.display = "none";
 };
