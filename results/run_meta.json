@@ -1,0 +1,24 @@
+{
+  "master_seed": 2026,
+  "n_scenarios": 100,
+  "config": {
+    "size": 50,
+    "cell_m": 100.0,
+    "t_max": 480.0,
+    "n_teams": 3,
+    "k_candidates": 12,
+    "pos_stop": 0.95,
+    "pd_cap": 0.95,
+    "utility_eps": 1e-07,
+    "cliff_percentile": 95.0,
+    "river_penalty_min": 10.0
+  },
+  "strategies": [
+    "bayesian",
+    "lawnmower",
+    "expanding_square"
+  ],
+  "git_commit": "uncommitted",
+  "runtime_s": 138.3,
+  "timestamp": "2026-12-06 15:51:15"
+}
