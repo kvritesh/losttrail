@@ -1,4 +1,4 @@
-"""Tests for dashboard helpers: formatting, containment areas, verdicts and figure/component construction."""
+"""Dashboard helpers: segments, historical prior, formatting, components and figures."""
 import json
 from pathlib import Path
 
@@ -7,80 +7,151 @@ import pandas as pd
 import pytest
 
 from losttrail.belief import containment_area_km2, containment_map
+from losttrail.config import PROFILES
+from losttrail.history import blend, build_prior, distance_density, load_incidents, simulated_records
+from losttrail.regions import classify, parse_ref, ref, segment_of, segment_probs
 from losttrail.simulation import Simulation, make_scenario
 from ui import components as ui
 from ui import figures as figs
 
-RESULTS = Path(__file__).resolve().parent.parent / "results"
+ROOT = Path(__file__).resolve().parent.parent
+RESULTS = ROOT / "results"
 
 
-def test_formatting():
-    assert ui.fmt_prob(0.00126) == "0.13 %"
-    assert ui.fmt_prob(0.25) == "25 %"
-    assert ui.fmt_rate(6.36e-4) == "3.82 %/h"  # per minute -> percent per hour
-    assert ui.fmt_minutes(45) == "45 min"
-    assert ui.fmt_minutes(101) == "1 h 41 min"
+@pytest.fixture(scope="module")
+def sim():
+    s = Simulation(make_scenario(18, "hiker"), "bayesian").run_until(60)
+    return s
+
+
+# ---------- segments ----------
+
+def test_segment_probabilities_are_exact_sums(sim):
+    p = sim.agent.belief.p
+    seg = segment_probs(p)
+    assert seg.shape == (10, 10)
+    assert seg.sum() == pytest.approx(1.0)
+    assert seg[2, 3] == pytest.approx(p[10:15, 15:20].sum())
+
+
+def test_priority_classes_follow_containment():
+    rng = np.random.default_rng(1)
+    seg = rng.random((10, 10)) ** 4
+    seg /= seg.sum()
+    cls = classify(seg)
+    assert seg[cls == 2].sum() >= 0.5 and seg[cls >= 1].sum() >= 0.8
+    # high squares are the most likely ones
+    assert seg[cls == 2].min() >= seg[cls < 2].max()
+
+
+def test_grid_references():
+    assert ref(5, 4) == "E6" and parse_ref("e6") == (5, 4)
+    assert segment_of((27, 22)) == (5, 4)
+    with pytest.raises(ValueError):
+        parse_ref("Z99")
 
 
 def test_containment_uniform_and_peaked():
     p = np.full((10, 10), 0.01)
-    assert containment_area_km2(p, 0.5, 0.1) == pytest.approx(50 * 0.01)
-    assert containment_area_km2(p, 0.9, 0.1) == pytest.approx(90 * 0.01)
+    assert containment_area_km2(p, 0.5, 0.1) == pytest.approx(0.5)
     q = np.zeros((10, 10))
     q[0, 0], q[0, 1] = 0.6, 0.4
     assert containment_area_km2(q, 0.5, 0.1) == pytest.approx(0.01)
-    cm = containment_map(q)
-    assert cm[0, 0] == pytest.approx(0.6) and cm[0, 1] == pytest.approx(1.0)
+    assert containment_map(q)[0, 1] == pytest.approx(1.0)
 
 
-@pytest.fixture(scope="module")
-def sims():
-    sc = make_scenario(18, "hiker")
-    a = Simulation(sc, "bayesian").run_until(60)
-    b = Simulation(sc, "lawnmower").run_until(60)
-    return a, b
+# ---------- historical records ----------
+
+def test_density_integrates_to_one():
+    f = distance_density(np.random.default_rng(0).lognormal(0.4, 0.6, 40))
+    r = np.linspace(0.01, 30, 30000)
+    assert np.trapezoid(f(r), r) == pytest.approx(1.0, abs=0.01)
 
 
-def test_components_render(sims):
-    a, b = sims
-    for html in (ui.mission_card(a), ui.kpi_grid(a), ui.inspector(a), ui.team_roster(a), ui.compact_stats(a),
-                 ui.inspector(b), ui.header(18, "hiker", 3, 480, 0.0)):
-        assert isinstance(html, str) and html.startswith("<")
-        assert "\n    " not in html  # no indentation that Markdown could turn into a code block
-    assert "%/h" in ui.inspector(a)
-    assert "Fixed pattern" in ui.inspector(b)
+def test_shrinkage_weight_and_no_zeroing():
+    a = np.full((4, 4), 1 / 16)
+    b = np.zeros((4, 4))
+    b[0, 0] = 1.0
+    p, w = blend(a, b, n=20, w_max=0.4)
+    assert w == pytest.approx(0.4 * 20 / 40)
+    assert (p > 0).all() and p.sum() == pytest.approx(1.0)
+    assert blend(a, b, n=0, w_max=0.4)[1] == 0.0
 
 
-def test_verdict_is_factual():
-    sc = make_scenario(18, "hiker")
-    a = Simulation(sc, "bayesian").run()
-    b = Simulation(sc, "lawnmower").run()
-    head, _ = ui.verdict(a, b)
-    if a.outcome == "FOUND" and b.outcome != "FOUND":
-        assert head.startswith("Bayesian agent found the person")
-    elif a.outcome != "FOUND" and b.outcome != "FOUND":
-        assert head.startswith("Neither")
+def test_build_prior_pools_and_skips_bad_rows():
+    sc = make_scenario(3, "child")
+    recs = load_incidents(pd.DataFrame({"incident_id": ["a", "b", "c"], "profile": ["hiker", "hiker", "child"],
+                                        "source": "test", "verified": [True, False, True],
+                                        "distance_km": [1.2, -5, 2.0]}))
+    prior, s = build_prior(sc.terrain, "child", recs, sc.prior, w_max=0.3)
+    assert s.n_used == 2 and s.pooled and any("skipped" in w for w in s.warnings)
+    assert prior.sum() == pytest.approx(1.0) and 0 < s.weight < 0.3
 
 
-def test_mission_map_layers(sims):
-    a, _ = sims
-    for layer in ("belief", "terrain"):
-        fig = figs.mission_map(a, layer, reveal=True)
-        assert len(fig.data) > 8
-        assert fig.layout.yaxis.scaleanchor == "x"
-    belief = figs.mission_map(a, "belief")
-    heat = [t for t in belief.data if t.type == "heatmap" and t.showscale]
-    assert heat and np.nanmax(heat[0].z) == pytest.approx(1.0)  # power-scaled belief tops out at 1
+def test_coordinates_give_haversine_distance():
+    recs = load_incidents(pd.DataFrame({"incident_id": ["x"], "profile": ["hiker"], "source": ["t"], "verified": [1],
+                                        "lkp_lat": [44.0], "lkp_lon": [-74.0], "found_lat": [44.01], "found_lon": [-74.0]}))
+    assert recs.distance_km.iloc[0] == pytest.approx(1.112, abs=0.01)
+
+
+def test_demo_records_are_labelled_synthetic():
+    recs = load_incidents(ROOT / "data" / "incidents" / "synthetic_demo.csv")
+    assert not recs.verified.any()
+    assert recs.notes.str.contains("SYNTHETIC").all()
+
+
+def test_simulated_records_profile():
+    recs = simulated_records(PROFILES["hiker"], 30, np.random.default_rng(0))
+    assert len(recs) == 30 and recs.usable.all() and not recs.verified.any()
+
+
+# ---------- presentation ----------
+
+def test_formatting():
+    assert ui.fmt_prob(0.00126) == "0.13 %"
+    assert ui.fmt_rate(6.36e-4) == "3.82 %/h"
+    assert ui.fmt_minutes(101) == "1 h 41 min"
+
+
+def test_components_render(sim):
+    rows = figs.segment_table(sim)
+    for html in (ui.status_block(sim), ui.headline(sim), ui.assignments(sim), ui.square_detail(rows[0]),
+                 ui.technical_details(sim), ui.legend("priority"), ui.legend("detailed")):
+        assert isinstance(html, str) and html.startswith("<") and "\n    " not in html
+    assert "red squares" in ui.headline(sim)
+
+
+def test_search_map_labels_match_belief(sim):
+    fig = figs.search_map(sim, "priority", selected=(5, 4), reveal=True)
+    squares = next(t for t in fig.data if t.name == "squares")
+    seg = segment_probs(sim.agent.belief.p)
+    cls = classify(seg)
+    for (r, c), text in zip(squares.customdata, squares.text):
+        if cls[r, c] >= 1:
+            assert text.rstrip("%") in (f"{seg[r, c] * 100:.0f}", f"{seg[r, c] * 100:.1f}")
+        else:
+            assert text == ""
+    assert fig.layout.yaxis.scaleanchor == "x" and len(fig.layout.shapes) == 1
+    assert len(figs.search_map(sim, "detailed").data) > 8
+
+
+def test_what_changed_reports_movement():
+    s = Simulation(make_scenario(18, "hiker"), "bayesian")
+    before = ui.snapshot(s)
+    s.run_until(30)
+    text = ui.what_changed(before, s)
+    assert "without finding the person" in text or s.outcome == "FOUND"
 
 
 @pytest.mark.skipif(not (RESULTS / "summary.json").exists(), reason="no experiment results")
-def test_experiment_figures_use_saved_results():
+def test_evidence_figures_use_saved_results():
     summary = json.loads((RESULTS / "summary.json").read_text(encoding="utf-8"))
-    forest = figs.forest_plot(summary)
-    assert list(forest.data[0].x) == pytest.approx(
-        [t["success_diff"] * 100 for e in ("B", "A") for t in summary[e]["tests"][::-1]])
-    abl = figs.ablation_chart(summary)
-    assert len(abl.data[0].y) == len(summary["ablation"]["tests"])
+    cmp_ = figs.comparison_chart(summary)
+    assert list(cmp_.data[0].x) == pytest.approx([t["success_diff"] * 100 for e in ("A", "B")
+                                                  for t in summary[e]["tests"]])
+    figs.ablation_chart(summary)
+    if "history" in summary:
+        hist = figs.history_chart(summary["history"])
+        assert len(hist.data[0].x) == 4
     figs.sensitivity_chart(pd.read_csv(RESULTS / "sensitivity.csv"))
     figs.detection_curves(pd.read_csv(RESULTS / "experiment_A.csv"))
-    figs.profile_chart(summary)

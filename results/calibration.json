@@ -1,0 +1,16 @@
+{
+  "model_only": {
+    "mean_log_p_true": -7.01,
+    "person_in_high_priority": 0.4
+  },
+  "history_50": {
+    "mean_log_p_true": -6.9911,
+    "person_in_high_priority": 0.4633
+  },
+  "history_200": {
+    "mean_log_p_true": -6.9848,
+    "person_in_high_priority": 0.47
+  },
+  "n": 300,
+  "mismatch": 0.3
+}

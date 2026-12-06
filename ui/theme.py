@@ -1,141 +1,106 @@
-"""Design tokens, global CSS and the shared Plotly layout."""
+"""Design tokens and global CSS — a light 'field map' identity: paper, ink, and warm colours reserved for probability."""
 
 C = {
-    "bg": "#0A0E13", "surface": "#10161D", "surface2": "#161E28", "border": "#243142", "border_hi": "#33455B",
-    "text": "#E6EDF3", "muted": "#93A1B3", "faint": "#5F6D7E",
-    "accent": "#F5A524", "teal": "#3DD6D0", "violet": "#A78BFA", "pink": "#F472B6",
-    "blue": "#60A5FA", "slate": "#94A3B8", "green": "#34D399", "red": "#F87171", "yellow": "#FBBF24",
-    "water": "#4C8DF6", "trail": "#D9B26F",
+    "paper": "#F4F1EA", "surface": "#FFFFFF", "line": "#E2DDD2", "line_hi": "#CFC8BA",
+    "ink": "#1D232B", "muted": "#5B636D", "faint": "#8A9099",
+    "navy": "#1F3A5F", "navy_soft": "#E6ECF3",
+    "high": "#C2410C", "medium": "#E8A23A", "low": "#F3E3C3",
+    "water": "#5B93C7", "trail": "#8A5A2B", "forest": "#7FA36B", "cliff": "#57524A",
+    "green": "#2F7D4F", "red": "#B42318", "blue": "#2B6CB0", "grey": "#8A9099",
 }
-TEAM_COLORS = [C["accent"], C["teal"], C["violet"], C["pink"]]
-STRATEGY_COLORS = {"bayesian": C["accent"], "expanding_square": C["blue"], "lawnmower": C["slate"]}
-NAMES = {"bayesian": "Bayesian agent", "expanding_square": "Expanding square", "lawnmower": "Lawnmower sweep"}
-STATUS = {None: ("Searching", C["blue"]), "FOUND": ("Person found", C["green"]),
-          "TIME_EXHAUSTED": ("Time budget used", C["red"]), "AREA_CLEARED": ("Area cleared", C["yellow"]),
-          "NO_USEFUL_ACTION": ("Stopped", C["slate"])}
-FONT = "Inter, 'Segoe UI', system-ui, sans-serif"
-MONO = "'JetBrains Mono', Consolas, 'Courier New', monospace"
+STRATEGY_COLORS = {"bayesian": C["high"], "expanding_square": C["blue"], "lawnmower": C["grey"]}
+NAMES = {"bayesian": "LostTrail (Bayesian)", "expanding_square": "Expanding square", "lawnmower": "Lawnmower sweep"}
+FONT = "'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif"
+MONO = "'IBM Plex Mono', Consolas, monospace"
 
 CSS = f"""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
-html, body, [class*="css"], .stMarkdown, .stText, button, input, select, textarea {{ font-family: {FONT}; }}
-[data-testid="stAppViewContainer"], .stApp {{ background: {C['bg']}; }}
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
+html, body, [class*="css"], .stMarkdown, button, input, select, textarea, label {{ font-family: {FONT}; }}
+.stApp, [data-testid="stAppViewContainer"] {{ background: {C['paper']}; color: {C['ink']}; }}
 [data-testid="stHeader"] {{ background: transparent; height: 0; }}
-[data-testid="stToolbar"], .stAppDeployButton, #MainMenu, footer {{ display: none !important; }}
-.block-container {{ padding: 1.1rem 2rem 2.5rem; max-width: 1720px; }}
-[data-testid="stSidebar"] {{ background: {C['surface']}; border-right: 1px solid {C['border']}; }}
-[data-testid="stSidebar"] .block-container, [data-testid="stSidebarContent"] {{ padding-top: .4rem; }}
-h1, h2, h3, h4, h5 {{ letter-spacing: -0.01em; color: {C['text']}; }}
-p, li {{ color: {C['text']}; }}
+[data-testid="stToolbar"], .stAppDeployButton, #MainMenu, footer, [data-testid="stSidebarCollapsedControl"] {{ display: none !important; }}
+.block-container {{ padding: 1rem 2.2rem 2rem; max-width: 1640px; }}
+p, li, label, .stMarkdown {{ color: {C['ink']}; }}
+h1, h2, h3, h4 {{ color: {C['ink']}; letter-spacing: -0.01em; }}
+[data-testid="stWidgetLabel"] p {{ color: {C['muted']}; font-size: .8rem; font-weight: 600; }}
 
-/* tabs as a quiet top navigation */
-[data-baseweb="tab-list"] {{ gap: 4px; border-bottom: 1px solid {C['border']}; }}
-[data-baseweb="tab"] {{ height: 42px; padding: 0 16px; color: {C['muted']}; font-weight: 600; font-size: .92rem;
-    border-radius: 8px 8px 0 0; }}
-[data-baseweb="tab"]:hover {{ color: {C['text']}; background: {C['surface']}; }}
-[data-baseweb="tab"][aria-selected="true"] {{ color: {C['text']}; }}
-[data-baseweb="tab-highlight"] {{ background: {C['accent']}; height: 2px; }}
+[data-baseweb="tab-list"] {{ gap: 2px; border-bottom: 1px solid {C['line']}; }}
+[data-baseweb="tab"] {{ height: 40px; padding: 0 14px; color: {C['muted']}; font-weight: 600; font-size: .95rem; }}
+[data-baseweb="tab"]:hover {{ color: {C['ink']}; }}
+[data-baseweb="tab"][aria-selected="true"] {{ color: {C['ink']}; }}
+[data-baseweb="tab-highlight"] {{ background: {C['ink']}; height: 2px; }}
 [data-baseweb="tab-border"] {{ display: none; }}
 
-/* buttons */
-.stButton > button, .stDownloadButton > button {{ border-radius: 8px; border: 1px solid {C['border']};
-    background: {C['surface2']}; color: {C['text']}; font-weight: 600; font-size: .86rem; min-height: 38px;
-    transition: border-color .12s, background .12s; }}
-.stButton > button:hover {{ border-color: {C['border_hi']}; background: #1B2532; color: {C['text']}; }}
-.stButton > button:focus-visible {{ outline: 2px solid {C['accent']}; outline-offset: 2px; }}
-[data-testid="stBaseButton-primary"] {{ background: {C['accent']} !important; color: #1A1204 !important;
-    border-color: {C['accent']} !important; }}
-[data-testid="stBaseButton-primary"]:hover {{ background: #FFB840 !important; }}
+.stButton > button, [data-testid="stPopover"] button {{ border-radius: 6px; border: 1px solid {C['line_hi']};
+    background: {C['surface']}; color: {C['ink']}; font-weight: 600; font-size: .88rem; min-height: 38px; box-shadow: none; }}
+.stButton > button:hover, [data-testid="stPopover"] button:hover {{ border-color: {C['ink']}; color: {C['ink']}; background: {C['surface']}; }}
+.stButton > button:focus-visible {{ outline: 2px solid {C['navy']}; outline-offset: 2px; }}
+[data-testid="stBaseButton-primary"] {{ background: {C['navy']} !important; border-color: {C['navy']} !important;
+    color: #fff !important; }}
+[data-testid="stBaseButton-primary"]:hover {{ background: #15304F !important; }}
+[data-testid="stBaseButton-primary"] p {{ color: #fff !important; }}
+div[data-baseweb="select"] > div, [data-testid="stNumberInputContainer"] {{ background: {C['surface']}; border-color: {C['line_hi']}; }}
+[data-testid="stExpander"] {{ border: 1px solid {C['line']}; border-radius: 8px; background: {C['surface']}; }}
+[data-testid="stExpander"] summary p {{ font-weight: 600; color: {C['muted']}; }}
+[data-testid="stAlert"] {{ border-radius: 8px; }}
 
-/* inputs */
-[data-testid="stWidgetLabel"] p {{ color: {C['muted']}; font-size: .8rem; font-weight: 600; letter-spacing: .02em; }}
-div[data-baseweb="select"] > div, [data-testid="stNumberInputContainer"] {{ background: {C['surface2']};
-    border-color: {C['border']}; }}
-[data-testid="stExpander"] {{ border: 1px solid {C['border']}; border-radius: 10px; background: {C['surface']}; }}
-[data-testid="stDataFrame"] {{ border: 1px solid {C['border']}; border-radius: 10px; }}
-.katex {{ font-size: 1.08em; }}
-
-/* ---------- LostTrail components ---------- */
-.lt-header {{ display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 6px; }}
-.lt-brand {{ display: flex; align-items: center; gap: 12px; }}
-.lt-brand .name {{ font-size: 1.32rem; font-weight: 700; color: {C['text']}; line-height: 1.1; }}
-.lt-brand .tag {{ font-size: .78rem; color: {C['muted']}; letter-spacing: .02em; }}
-.lt-chips {{ display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }}
-.lt-chip {{ font: 500 .78rem {MONO}; color: {C['muted']}; background: {C['surface']}; border: 1px solid {C['border']};
-    padding: 5px 10px; border-radius: 999px; white-space: nowrap; }}
-.lt-chip b {{ color: {C['text']}; font-weight: 600; }}
-.lt-pill {{ display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: .8rem;
-    letter-spacing: .04em; text-transform: uppercase; padding: 5px 11px; border-radius: 999px; }}
-.lt-pill .dot {{ width: 8px; height: 8px; border-radius: 50%; }}
-.lt-card {{ background: {C['surface']}; border: 1px solid {C['border']}; border-radius: 12px; padding: 14px 16px;
-    margin-bottom: 12px; }}
-.lt-card h4 {{ font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: {C['muted']};
-    margin: 0 0 10px; font-weight: 700; }}
-.lt-row {{ display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }}
-.lt-big {{ font: 600 1.7rem {MONO}; color: {C['text']}; letter-spacing: -0.02em; }}
-.lt-big small {{ font-size: .9rem; color: {C['muted']}; font-weight: 500; }}
-.lt-label {{ font-size: .78rem; color: {C['muted']}; }}
-.lt-bar {{ height: 6px; background: {C['surface2']}; border-radius: 4px; overflow: hidden; margin: 6px 0 12px; }}
-.lt-bar > span {{ display: block; height: 100%; border-radius: 4px; }}
-.lt-kpis {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }}
-.lt-kpi {{ background: {C['surface']}; border: 1px solid {C['border']}; border-radius: 12px; padding: 11px 14px;
-    cursor: help; }}
-.lt-kpi .k {{ font-size: .72rem; color: {C['muted']}; text-transform: uppercase; letter-spacing: .07em; font-weight: 700; }}
-.lt-kpi .v {{ font: 600 1.25rem {MONO}; color: {C['text']}; margin-top: 3px; }}
-.lt-kpi .s {{ font-size: .74rem; color: {C['faint']}; margin-top: 1px; }}
-.lt-insp {{ display: grid; grid-template-columns: 22px 1fr auto; gap: 4px 10px; align-items: center; }}
-.lt-insp .rank {{ font: 600 .75rem {MONO}; color: {C['faint']}; text-align: center; }}
-.lt-insp .rank.on {{ color: #1A1204; background: {C['accent']}; border-radius: 5px; }}
-.lt-insp .cell {{ font: 500 .8rem {MONO}; color: {C['text']}; }}
-.lt-insp .meta {{ font: 400 .72rem {MONO}; color: {C['muted']}; }}
-.lt-insp .u {{ font: 600 .8rem {MONO}; color: {C['text']}; text-align: right; }}
-.lt-insp .ubar {{ grid-column: 2 / 4; height: 4px; background: {C['surface2']}; border-radius: 3px; margin-bottom: 7px; }}
-.lt-insp .ubar span {{ display: block; height: 100%; border-radius: 3px; }}
-.lt-team {{ display: grid; grid-template-columns: 24px 1fr auto; gap: 8px; align-items: center; padding: 5px 0;
-    border-top: 1px solid {C['border']}; font: 400 .78rem {MONO}; color: {C['muted']}; }}
-.lt-team:first-of-type {{ border-top: none; }}
-.lt-team .badge {{ width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
-    font: 700 .72rem {FONT}; color: #0A0E13; }}
-.lt-team b {{ color: {C['text']}; font-weight: 500; }}
-.lt-legend {{ display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 6px 2px 0; font-size: .76rem; color: {C['muted']}; }}
+/* ---- LostTrail ---- */
+.lt-top {{ display: flex; align-items: baseline; gap: 14px; }}
+.lt-word {{ font-size: 1.35rem; font-weight: 700; color: {C['ink']}; letter-spacing: -0.02em; }}
+.lt-word span {{ color: {C['high']}; }}
+.lt-desc {{ font-size: .86rem; color: {C['muted']}; }}
+.lt-h {{ font-size: .72rem; letter-spacing: .09em; text-transform: uppercase; color: {C['faint']};
+    font-weight: 700; margin: 18px 0 6px; }}
+.lt-panel hr, .lt-rule {{ border: none; border-top: 1px solid {C['line']}; margin: 14px 0; }}
+.lt-headline {{ font-size: 1.12rem; line-height: 1.45; color: {C['ink']}; }}
+.lt-headline b {{ font-weight: 700; }}
+.lt-sub {{ font-size: .88rem; color: {C['muted']}; line-height: 1.5; margin-top: 4px; }}
+.lt-clock {{ display: flex; justify-content: space-between; font-size: .86rem; color: {C['muted']}; }}
+.lt-clock b {{ color: {C['ink']}; font-variant-numeric: tabular-nums; }}
+.lt-track {{ height: 4px; background: {C['line']}; border-radius: 2px; margin: 6px 0 12px; overflow: hidden; }}
+.lt-track span {{ display: block; height: 100%; background: {C['navy']}; }}
+.lt-status {{ display: inline-flex; align-items: center; gap: 7px; font-size: .82rem; font-weight: 600; }}
+.lt-status i {{ width: 8px; height: 8px; border-radius: 50%; display: inline-block; }}
+.lt-list {{ display: grid; grid-template-columns: auto 1fr auto; gap: 6px 12px; font-size: .9rem; align-items: baseline; }}
+.lt-list .k {{ font-weight: 600; color: {C['ink']}; }}
+.lt-list .m {{ color: {C['muted']}; }}
+.lt-list .v {{ font-variant-numeric: tabular-nums; color: {C['ink']}; text-align: right; }}
+.lt-ref {{ font-family: {MONO}; font-weight: 500; background: {C['navy_soft']}; color: {C['navy']}; padding: 1px 6px;
+    border-radius: 4px; font-size: .84rem; }}
+.lt-legend {{ display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .8rem; color: {C['muted']}; margin-top: 2px; }}
 .lt-legend span {{ display: inline-flex; align-items: center; gap: 6px; }}
-.lt-legend i {{ display: inline-block; width: 12px; height: 12px; border-radius: 3px; }}
-.lt-section {{ margin: 18px 0 6px; }}
-.lt-section .eyebrow {{ font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
-    color: {C['accent']}; }}
-.lt-section .title {{ font-size: 1.22rem; font-weight: 700; color: {C['text']}; margin-top: 2px; }}
-.lt-section .desc {{ font-size: .9rem; color: {C['muted']}; margin-top: 4px; max-width: 980px; line-height: 1.5; }}
-.lt-verdict {{ border: 1px solid {C['border']}; border-left: 3px solid {C['accent']}; background: {C['surface']};
-    border-radius: 10px; padding: 12px 16px; color: {C['text']}; font-size: .95rem; margin: 6px 0 12px; }}
-.lt-verdict .sub {{ color: {C['muted']}; font-size: .82rem; margin-top: 3px; }}
-.lt-stat {{ background: {C['surface']}; border: 1px solid {C['border']}; border-radius: 12px; padding: 14px 16px; height: 100%; }}
-.lt-stat .k {{ font-size: .78rem; color: {C['muted']}; font-weight: 600; }}
-.lt-stat .v {{ font: 600 1.9rem {MONO}; margin-top: 4px; }}
-.lt-stat .s {{ font-size: .78rem; color: {C['muted']}; margin-top: 2px; }}
-.lt-note {{ font-size: .78rem; color: {C['faint']}; margin-top: 4px; }}
-.lt-eq {{ background: {C['surface']}; border: 1px solid {C['border']}; border-radius: 12px; padding: 4px 14px 10px; }}
-.lt-calc {{ font: 500 .9rem {MONO}; color: {C['text']}; background: {C['surface2']}; border-radius: 8px; padding: 10px 12px; }}
-.lt-calc .hl {{ color: {C['accent']}; font-weight: 600; }}
-@media (max-width: 1100px) {{ .lt-header {{ flex-direction: column; align-items: flex-start; }} .lt-chips {{ justify-content: flex-start; }} }}
+.lt-legend i {{ display: inline-block; width: 14px; height: 14px; border-radius: 2px; border: 1px solid rgba(0,0,0,.12); }}
+.lt-note {{ font-size: .78rem; color: {C['faint']}; line-height: 1.5; }}
+.lt-callout {{ border-left: 3px solid {C['medium']}; background: #FBF6EC; padding: 9px 12px; font-size: .84rem;
+    color: {C['ink']}; border-radius: 0 6px 6px 0; margin: 8px 0; }}
+.lt-callout.warn {{ border-color: {C['red']}; background: #FBEFEC; }}
+.lt-section {{ margin: 22px 0 8px; }}
+.lt-section .t {{ font-size: 1.2rem; font-weight: 700; color: {C['ink']}; }}
+.lt-section .d {{ font-size: .92rem; color: {C['muted']}; margin-top: 4px; max-width: 960px; line-height: 1.55; }}
+.lt-figure {{ display: flex; gap: 28px; flex-wrap: wrap; margin: 6px 0 4px; }}
+.lt-figure div {{ min-width: 150px; }}
+.lt-figure .n {{ font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }}
+.lt-figure .l {{ font-size: .82rem; color: {C['muted']}; }}
+.lt-calc {{ font-family: {MONO}; font-size: .88rem; background: {C['surface']}; border: 1px solid {C['line']};
+    border-radius: 6px; padding: 10px 12px; color: {C['ink']}; }}
+.lt-calc .hl {{ color: {C['high']}; font-weight: 600; }}
 </style>
 """
 
 
 def base_layout(fig, height, title=None, legend=True, margin=None):
-    """Shared Plotly styling: transparent background, quiet grid, readable fonts."""
     fig.update_layout(
         height=height, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         font=dict(family=FONT, size=12, color=C["muted"]),
-        title=dict(text=title, x=0, xanchor="left", font=dict(size=14, color=C["text"])) if title else None,
+        title=dict(text=title, x=0, xanchor="left", font=dict(size=14, color=C["ink"])) if title else None,
         margin=margin or dict(l=8, r=8, t=40 if title else 10, b=8),
-        hoverlabel=dict(bgcolor=C["surface2"], bordercolor=C["border_hi"], font=dict(family=MONO, size=12, color=C["text"])),
+        hoverlabel=dict(bgcolor="#FFFFFF", bordercolor=C["line_hi"], font=dict(family=FONT, size=12, color=C["ink"])),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, font=dict(size=11, color=C["muted"]),
                     bgcolor="rgba(0,0,0,0)") if legend else None,
-        showlegend=legend,
-    )
-    axis = dict(gridcolor="#1A2330", zerolinecolor="#2A3748", linecolor=C["border"], tickfont=dict(color=C["muted"]),
-                title_font=dict(size=12, color=C["muted"]))
+        showlegend=legend)
+    axis = dict(gridcolor="#E9E4DA", zerolinecolor=C["line_hi"], linecolor=C["line_hi"],
+                tickfont=dict(color=C["muted"]), title_font=dict(size=12, color=C["muted"]))
     fig.update_xaxes(**axis)
     fig.update_yaxes(**axis)
     return fig

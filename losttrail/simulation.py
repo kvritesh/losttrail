@@ -29,10 +29,15 @@ class Scenario:
 
 
 def make_scenario(seed: int, profile: str = "hiker", mismatch: float = 0.0,
-                  cfg: SimConfig = SimConfig()) -> Scenario:
-    """Independent, reproducible streams for terrain, the person and detection luck."""
+                  cfg: SimConfig = SimConfig(), lkp=None) -> Scenario:
+    """Independent, reproducible streams for terrain, the person and detection luck.
+    `lkp` optionally overrides the last known point (snapped to the nearest reachable cell)."""
     s_terrain, s_person, s_detect = np.random.SeedSequence(seed).spawn(3)
     terrain = generate_terrain(int(s_terrain.generate_state(1)[0]), cfg)
+    if lkp is not None:
+        reach = np.argwhere(terrain.reachable)
+        i = int(np.argmin((reach[:, 0] - lkp[0]) ** 2 + (reach[:, 1] - lkp[1]) ** 2))
+        terrain.lkp = (int(reach[i][0]), int(reach[i][1]))
     prof = PROFILES[profile]
     person = sample_person(terrain, prof, np.random.default_rng(s_person), mismatch)
     prior = build_prior(terrain, prof)  # the agent always assumes the nominal profile
@@ -78,12 +83,14 @@ class Simulation:
     percepts reach the shared belief in true time order.
     """
 
-    def __init__(self, scenario: Scenario, agent_name: str = "bayesian", cfg: SimConfig = SimConfig()):
+    def __init__(self, scenario: Scenario, agent_name: str = "bayesian", cfg: SimConfig = SimConfig(), prior=None):
         self.scenario = scenario
         self.cfg = cfg
         self.env = Environment(scenario, cfg.n_teams)
-        prior = scenario.prior if cfg.prior_terrain else \
-            build_prior(scenario.terrain, PROFILES[scenario.profile], use_terrain=False)
+        if prior is None:  # an explicit prior (e.g. blended with historical records) takes precedence
+            prior = scenario.prior if cfg.prior_terrain else \
+                build_prior(scenario.terrain, PROFILES[scenario.profile], use_terrain=False)
+        self.prior = prior
         self.agent = AGENTS[agent_name](scenario.terrain, prior, cfg)
         self.active = [True] * cfg.n_teams
         self.outcome = None

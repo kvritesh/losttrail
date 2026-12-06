@@ -36,7 +36,9 @@ scenarios, compared with 28.3 % for the standard expanding-square search and 11.
 (differences +11.3 and +28.0 percentage points, both with 95 % confidence intervals excluding zero,
 p < 10⁻⁵). It remained the best strategy when its behavioural model was deliberately wrong, for every number of
 teams from one to four and for every time budget tested. An ablation study shows that the gain comes mainly from
-reasoning about travel time.
+reasoning about travel time. An optional historical-records layer was designed after finding that no public
+dataset provides both last-seen and found coordinates; in simulation it improved the calibration of the starting
+map but not the number of people found.
 
 <div class="toc" markdown="1">
 
@@ -53,7 +55,7 @@ reasoning about travel time.
 9. Implementation and Testing
 10. Conclusion and Future Work
 11. References
-12. Appendix A — Dashboard Screenshots
+12. Appendix A — Application Screenshots
 13. Appendix B — How to Run
 
 </div>
@@ -304,6 +306,29 @@ O(E log V), plus at most 2K = 24 A\* searches, each O(E log V) in the worst case
 8-hour, three-team episode runs in about one second; the full evaluation (6,600 episodes) took 9 minutes on
 24 processes.
 
+### 4.11 Presenting the belief: map squares and priority classes
+
+The 2,500-cell belief is summarised for people as 100 map squares of 500 m × 500 m with grid references A–J × 1–10.
+A square's probability is the **exact sum** of the belief over its 25 cells, so the squares always add up to 100 %
+and no value is smoothed or re-weighted. Priority classes are containment-based: **high** = the fewest squares
+that together hold at least 50 % of the probability, **medium** = the next squares up to 80 %, **low** = the rest.
+A well-calibrated map should therefore contain the person inside its high-priority squares about half the time;
+this property is measured in §7.4.
+
+### 4.12 Optional historical incident records
+
+Past incidents can shape the starting map. Only the distance travelled from the last known point is used (it
+transfers between places; direction does not). A Gaussian kernel density on ln(distance) gives f_hist(r), turned
+into a grid prior with the same area correction as §4.1, and combined with the model by a linear opinion pool with
+shrinkage:
+
+**P₀ = (1 − w)·P_model + w·P_hist,  w = w_max · n / (n + 20)**
+
+so a few records receive little weight and history can never exceed w_max (≤ 0.5). A mixture never removes
+probability from an area the model considers possible, whereas multiplying the two densities would double-count
+the distance information. Records of the same profile are used when at least 8 exist; otherwise all profiles are
+pooled and this is reported. Every record keeps its source, date and a verified flag.
+
 ## 5. Simulation Environment
 
 **Terrain** is generated from a seed. Elevation is the sum of three octaves of Gaussian-smoothed noise (0–600 m);
@@ -417,6 +442,31 @@ subjects, against 31 %, 6 % and 48 % for the expanding square and 10 %, 13 % and
 
 <p class="caption">Figure 4. Success-rate drop when each component is removed (paired bootstrap 95 % CIs).</p>
 
+### 7.4 Historical incident records
+
+**Data availability (checked 6 December 2026).** The International Search & Rescue Incident Database (ISRID) is not
+publicly downloadable. New York State publishes *Wildland Search and Rescue Missions by NYS Forest Rangers*
+(data.ny.gov, dataset u6hu-h7p5): 6,779 incidents from 2 January 2012 to 28 December 2025, 6,773 with found
+coordinates and 4,415 involving hiking; 1,926 (28 %) of subjects were found outside the planned search area.
+The last known point is recorded only as a place name, so distance travelled cannot be computed, and LostTrail's
+terrain is synthetic — **no real records were applied to the model.** The application ships with a clearly
+labelled synthetic demonstration set, accepts a team's own records, and keeps the layer off by default.
+
+**Simulation study.** On the 300 held-out scenarios with the person behaving differently from the model (+30 %),
+records were simulated from the person's true behaviour or from the wrong population and blended with w_max = 0.5.
+
+| Starting map | Found | Change vs model only (95 % CI) | Person inside high-priority squares |
+|---|---|---|---|
+| Model only | 34.0 % | — | 40.0 % |
+| + 10 relevant records (w = 0.17) | 32.3 % | −1.7 pp (−4.3, +1.0) | — |
+| + 50 relevant records (w = 0.36) | 33.0 % | −1.0 pp (−4.0, +2.0) | 46.3 % |
+| + 200 relevant records (w = 0.45) | 30.3 % | −3.7 pp (−6.7, −1.0) | 47.0 % |
+| + 50 wrong-population records (w = 0.36) | 31.7 % | −2.3 pp (−6.0, +1.3) | — |
+
+![Historical records](../results/figures/history.png)
+
+<p class="caption">Figure 5. Effect of historical records on success rate (simulation study, paired 95 % CIs).</p>
+
 ## 8. Discussion
 
 **The agent clearly outperforms both baselines.** Against the expanding square — a strong pattern that already
@@ -449,13 +499,19 @@ we report this rather than claim otherwise:
   over-confident POS values, which is dangerous for the decision to suspend a search.
 * *Discount vs exclusive coordination.* Both prevent duplicated effort; the difference between them is small.
 
+**Historical records: a better map is not always a better plan.** Relevant records moved the starting map closer
+to calibration (the person fell inside the 50 % high-priority squares 47 % of the time instead of 40 %), yet they
+never increased the number of people found, and with 200 records success fell significantly. Spreading probability
+outwards to match where people really go also spreads the plan over ground that three teams cannot reach in eight
+hours. Historical information is therefore offered as an optional, capped layer whose influence is always stated.
+
 **Revisits.** The agent revisits fewer cells than the expanding square (160 vs 208 per episode) but more than the
 lawnmower (41), because it deliberately crosses searched ground to reach high-utility areas.
 
 **Threats to validity.** The terrain and lost-person parameters are synthetic and illustrative; in Experiment A the
 truth follows the agent's own model (Experiment B and the mismatch sensitivity address this); the person is
 stationary; detection is independent between passes; there are no false positives; and the person is always inside
-the 5 km area. Absolute success rates are realistic for the workload (three teams can search roughly 15 % of 25 km²
+the 5 km area (in the NYS data, 28 % of subjects were found outside the planned search area). Absolute success rates are realistic for the workload (three teams can search roughly 15 % of 25 km²
 in 8 hours); the relative comparison is the meaningful result.
 
 ## 9. Implementation and Testing
@@ -464,22 +520,24 @@ in 8 hours); the relative comparison is the meaningful result.
 Matplotlib (experiments and figures); Streamlit and Plotly (dashboard); pytest (tests); Playwright (screenshots and
 PDF generation). No paid APIs or services are used, and no language model is involved in any decision.
 
-**Dashboard.** A map-first Streamlit and Plotly console with four tabs. *Live mission*: one large operational map
-showing the belief over hillshaded terrain (power-scaled colour, 50 %/90 % containment contours, numbered team
-markers, paths and dashed lines to each team's current target), a terrain layer that shows searched ground,
-fragment-based playback controls, and a side panel with mission status, probability of success, containment areas,
-entropy, a *Why this decision?* inspector giving each candidate's probability, detection probability, walking time
-and utility in readable units, and team tasking with ETAs. *Head-to-head*: the agent and a baseline on the same
-scenario with a factual verdict and an overlaid probability-of-success timeline. *Experiments*: interactive charts
-computed from the saved results (detection curves, forest plot of paired differences with confidence intervals,
-ablation and sensitivity). *How it works*: an architecture diagram, PEAS, and interactive calculators for the Bayes
-update, the utility rule and the detection formula.
+**Application.** The Streamlit interface was designed for a search coordinator rather than an AI specialist.
+The *Search* screen is a terrain map (contours, relief, water, trails, cliffs) overlaid with the 500 m priority
+squares of §4.11, the last-seen point, team positions and their next targets, beside a short briefing: one
+sentence on where the person most likely is and with what probability, each team's assignment and walking time,
+and a plain-language summary of what changed after each advance. Users set three things (who is missing, how many
+teams, the last-seen square — chosen by clicking the map) and have three actions (start/pause, +30 minutes,
+restart). Clicking a square shows its probability, distance and bearing from the last-seen point, how much of it
+has been searched and how its probability has changed. Advanced options — detailed 100 m probability view,
+historical records, search time, planning method, model mismatch, scenario number and a demonstration-only reveal
+of the true location — sit in a Settings panel. *Evidence* presents the experiments in plain language with
+confidence intervals; *Method* explains the reasoning with interactive examples; a closed "Technical details"
+section exposes POS, entropy, containment areas and the utility table for expert users.
 
-**Testing.** 39 automated tests cover: the Bayes update against hand-computed values, the two-pass closed form and
+**Testing.** 48 automated tests cover: the Bayes update against hand-computed values, the two-pass closed form and
 zero-detection invariance; validity of the priors; A\* optimality against Dijkstra on random grids; agreement of the
 Dijkstra travel-time field with A\*; terrain reproducibility and robustness across 120 seeds; reachability of the
 person and LKP; detection bounds; strict information hiding; deterministic simulations for every strategy and every
-ablation variant; valid moves and time budget; correct utility ranking; and the dashboard helpers (number formatting, containment areas, factual verdicts, and that every figure is built from the saved results).
+ablation variant; valid moves and time budget; correct utility ranking; map squares (exact sums, containment classes, grid references); the historical prior (density normalisation, shrinkage weight, pooling and skipping of bad records, haversine distances, labelling of the synthetic demo set); and the interface helpers (formatting, map labels matching the belief, "what changed" summaries, and figures built from the saved results).
 
 ## 10. Conclusion and Future Work
 
@@ -508,39 +566,43 @@ non-myopic planning, for example Monte Carlo tree search over multi-step routes.
 7. Russell, S., Norvig, P. *Artificial Intelligence: A Modern Approach*, 4th ed. Pearson, 2021.
 8. McNemar, Q. "Note on the sampling error of the difference between correlated proportions or percentages."
    *Psychometrika* 12, 1947.
+9. New York State Department of Environmental Conservation. *Wildland Search and Rescue Missions by NYS Forest
+   Rangers: Beginning 2012.* data.ny.gov, dataset u6hu-h7p5 (data updated 16 Oct 2026; accessed 6 Dec 2026).
+10. dbS Productions. *International Search & Rescue Incident Database (ISRID).*
+    https://dbs-sar.com/SAR_Research/ISRID.htm (accessed 6 Dec 2026).
 
 <div class="page-break"></div>
 
-## 12. Appendix A — Dashboard Screenshots
+## 12. Appendix A — Application Screenshots
 
-![Mission start](../screenshots/01_mission_start.png)
+![Search start](../screenshots/01_search_start.png)
 
-<p class="caption">A1. Live mission at the start: prior belief over the terrain with 50 % / 90 % containment contours.</p>
+<p class="caption">A1. Search screen at the start: priority squares around the last-seen point, teams at base camp
+with their first targets, and the briefing.</p>
 
-![Mission after one hour](../screenshots/02_mission_1h.png)
+![After 30 minutes](../screenshots/02_search_1h.png)
 
-<p class="caption">A2. After one hour: searched corridors carved out of the belief, dashed lines to each team's target,
-and the decision inspector.</p>
+<p class="caption">A2. After an advance: searched ground, updated squares and the "what changed" summary.</p>
 
-![Mission end](../screenshots/03_mission_end_truth.png)
+![Selected square](../screenshots/03_square_selected.png)
 
-<p class="caption">A3. Person found at 1 h 41 min (true location revealed for the demonstration).</p>
+<p class="caption">A3. A selected square with its probability, location and change since the start.</p>
 
-![Terrain layer](../screenshots/04_terrain_layer.png)
+![Result](../screenshots/04_search_result.png)
 
-<p class="caption">A4. Terrain layer: hillshade, rivers, trails, cliffs and searched cells.</p>
+<p class="caption">A4. The person found; the map marks the location.</p>
 
-![Head-to-head](../screenshots/05_head_to_head.png)
+![Settings](../screenshots/05_settings_history.png)
 
-<p class="caption">A5. Head-to-head: the Bayesian agent and the expanding square on the same scenario.</p>
+<p class="caption">A5. Settings with the synthetic historical-records demo switched on (labelled as not real).</p>
 
-![Experiments](../screenshots/06_experiments.png)
+![Evidence](../screenshots/06_evidence.png)
 
-<p class="caption">A6. Experiments: detection curves, forest plot of paired gains, ablation, sensitivity and profiles.</p>
+<p class="caption">A6. Evidence: held-out results, ablation, sensitivity and the historical-records study.</p>
 
-![How it works](../screenshots/07_how_it_works.png)
+![Method](../screenshots/07_method.png)
 
-<p class="caption">A7. How it works: architecture diagram, PEAS and interactive calculators.</p>
+<p class="caption">A7. Method: the reasoning steps and interactive examples.</p>
 
 ## 13. Appendix B — How to Run
 
@@ -552,7 +614,7 @@ python -m venv .venv
 pip install -r requirements.txt
 
 streamlit run app.py                       dashboard at http://localhost:8501
-python -m pytest -q                        39 tests
+python -m pytest -q                        48 tests
 python -m experiments.run_experiments      all suites (~9 min on a multi-core machine)
 python -m experiments.analyse              statistics and figures in results/
 ```

@@ -46,17 +46,21 @@ class Agent:
                 out.update(path)
         return out
 
-    def act(self, team):
-        """Return the next neighbouring cell for `team` to move into (and search), or None."""
+    def plan(self, team):
+        """Make sure `team` has a plan (target and A* path). Returns False if there is nothing useful to do."""
         if not self.paths[team]:
             target = self.choose_target(team)
             self.targets[team] = target
             if target is None:
-                return None
+                return False
             path, _ = astar(self.terrain, self.pos[team], target)
             self.paths[team] = path[1:] if path else []
-            if not self.paths[team]:
-                return None
+        return bool(self.paths[team])
+
+    def act(self, team):
+        """Return the next neighbouring cell for `team` to move into (and search), or None."""
+        if not self.plan(team):
+            return None
         return self.paths[team].pop(0)
 
     def choose_target(self, team):

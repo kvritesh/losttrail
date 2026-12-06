@@ -1,23 +1,20 @@
-"""Small HTML components and number formatting (pure functions; render with st.markdown(..., unsafe_allow_html=True))."""
+"""Plain-language HTML pieces for the search console (pure functions; render with st.markdown(..., unsafe_allow_html=True))."""
 from html import escape
+
+import numpy as np
 
 from losttrail.belief import containment_area_km2
 from losttrail.pathfinding import step_cost
+from losttrail.regions import priority_summary, ref, segment_of, segment_probs
 
-from .theme import C, NAMES, STATUS, TEAM_COLORS
+from .theme import C, NAMES
 
-COMPASS_SVG = f"""<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
-<circle cx="17" cy="17" r="15.5" fill="none" stroke="{C['border_hi']}" stroke-width="1.5"/>
-<circle cx="17" cy="17" r="10" fill="none" stroke="{C['border']}" stroke-width="1" stroke-dasharray="2 3"/>
-<path d="M17 4 L20.5 17 L17 30 L13.5 17 Z" fill="{C['accent']}" opacity=".95"/>
-<path d="M17 17 L20.5 17 L17 30 L13.5 17 Z" fill="{C['text']}" opacity=".35"/>
-<circle cx="17" cy="17" r="2.2" fill="{C['bg']}"/></svg>"""
+STATUS = {None: ("Searching", C["navy"]), "FOUND": ("Person found", C["green"]),
+          "TIME_EXHAUSTED": ("Search time used up", C["red"]), "AREA_CLEARED": ("Area searched thoroughly", C["medium"]),
+          "NO_USEFUL_ACTION": ("Teams stood down", C["grey"])}
 
-
-# ---------- formatting ----------
 
 def fmt_prob(p):
-    """Probability as a readable percentage (0.00126 -> '0.13 %')."""
     pct = p * 100
     if pct >= 10:
         return f"{pct:.0f} %"
@@ -27,7 +24,6 @@ def fmt_prob(p):
 
 
 def fmt_rate(u_per_min):
-    """Utility (detection probability per minute) as percent per hour."""
     return f"{u_per_min * 6000:.2f} %/h"
 
 
@@ -39,173 +35,178 @@ def fmt_minutes(m):
 
 
 def _md(html):
-    """Collapse indentation so Markdown never treats component HTML as a code block."""
     return " ".join(line.strip() for line in html.strip().splitlines())
 
 
-# ---------- components ----------
-
-def status_pill(outcome):
-    label, color = STATUS[outcome]
-    return (f'<span class="lt-pill" style="color:{color};background:{color}1F;border:1px solid {color}55">'
-            f'<span class="dot" style="background:{color}"></span>{label}</span>')
+def brand():
+    return _md('<div class="lt-top"><div class="lt-word">Lost<span>Trail</span></div>'
+               '<div class="lt-desc">Search planning for missing people in wild terrain</div></div>')
 
 
-def header(seed, profile, n_teams, t_max, mismatch):
-    chips = [f"Scenario <b>#{seed}</b>", f"Profile <b>{profile}</b>", f"Teams <b>{n_teams}</b>",
-             f"Budget <b>{t_max / 60:.0f} h</b>", "Model <b>" + ("mismatch +30 %" if mismatch else "nominal") + "</b>"]
+def elapsed(sim):
+    return sim.found_time if sim.outcome == "FOUND" else min(sim.t, sim.cfg.t_max)
+
+
+def status_block(sim):
+    label, color = STATUS[sim.outcome]
+    e = elapsed(sim)
     return _md(f"""
-    <div class="lt-header">
-      <div class="lt-brand">{COMPASS_SVG}
-        <div><div class="name">LostTrail</div>
-        <div class="tag">Bayesian search &amp; rescue planning console</div></div>
-      </div>
-      <div class="lt-chips">{''.join(f'<span class="lt-chip">{c}</span>' for c in chips)}</div>
-    </div>""")
+    <div class="lt-clock"><span class="lt-status" style="color:{color}"><i style="background:{color}"></i>{label}</span>
+      <span><b>{fmt_minutes(e)}</b> of {sim.cfg.t_max / 60:.0f} h</span></div>
+    <div class="lt-track" role="progressbar" aria-label="search time used" aria-valuenow="{e / sim.cfg.t_max * 100:.0f}">
+      <span style="width:{min(e / sim.cfg.t_max, 1) * 100:.1f}%"></span></div>""")
 
 
-def mission_card(sim):
-    b, cfg = sim.agent.belief, sim.cfg
-    elapsed = sim.found_time if sim.outcome == "FOUND" else min(sim.t, cfg.t_max)
-    frac_t = min(elapsed / cfg.t_max, 1.0)
-    found_line = ""
+def headline(sim):
+    """The one sentence a coordinator needs: where the person most likely is, and how sure we are."""
+    km = sim.cfg.cell_m / 1000
+    lkp_ref = ref(*segment_of(sim.scenario.terrain.lkp))
     if sim.outcome == "FOUND":
-        found_line = f'<div class="lt-label" style="color:{C["green"]}">Found at {fmt_minutes(sim.found_time)} into the mission</div>'
+        f = (sim.trace[-1]["r"], sim.trace[-1]["c"])
+        return _md(f'<div class="lt-headline">The person was found in square <span class="lt-ref">{ref(*segment_of(f))}'
+                   f'</span> after <b>{fmt_minutes(sim.found_time)}</b>.</div>')
+    s = priority_summary(sim.agent.belief.p, km)
+    pos = sim.agent.belief.pos_cum
+    sub = ("Teams have not started searching yet." if len(sim.trace) <= 1 else
+           f"Searching so far would have found the person with a <b>{pos * 100:.0f} %</b> chance. Each empty search "
+           f"moves the estimate towards ground that has not been searched.")
     return _md(f"""
-    <div class="lt-card">
-      <div class="lt-row"><h4 style="margin:0">Mission status</h4>{status_pill(sim.outcome)}</div>
-      <div style="height:10px"></div>
-      <div class="lt-row"><span class="lt-label">Mission clock</span>
-        <span class="lt-big">{fmt_minutes(elapsed)} <small>/ {cfg.t_max / 60:.0f} h</small></span></div>
-      <div class="lt-bar" role="progressbar" aria-label="mission time" aria-valuenow="{frac_t * 100:.0f}">
-        <span style="width:{frac_t * 100:.1f}%;background:{C['blue']}"></span></div>
-      <div class="lt-row"><span class="lt-label" title="Probability that the person would have been found by now,
-        according to the agent's own model: 1 − Π(1 − P·pd)">Probability of success so far ⓘ</span>
-        <span class="lt-big">{b.pos_cum * 100:.1f}<small> %</small></span></div>
-      <div class="lt-bar"><span style="width:{min(b.pos_cum, 1) * 100:.1f}%;background:{C['accent']}"></span></div>
-      {found_line}
-    </div>""")
+    <div class="lt-headline">The person is most likely within the <b>{s['n_high']} red squares</b>
+      ({s['area_high_km2']:.1f} km²) around <span class="lt-ref">{lkp_ref}</span> — together a
+      <b>{s['mass_high'] * 100:.0f} %</b> chance.</div>
+    <div class="lt-sub">{sub}</div>""")
 
 
-def kpi_grid(sim):
-    b, cfg = sim.agent.belief, sim.cfg
-    cell_km = cfg.cell_m / 1000
-    total = sim.scenario.terrain.reachable.sum() * cell_km ** 2
-    a50 = containment_area_km2(b.p, 0.5, cell_km)
-    a90 = containment_area_km2(b.p, 0.9, cell_km)
-    searched = len({(s["r"], s["c"]) for s in sim.trace})
-    items = [
-        ("50 % area", f"{a50:.1f} km²", "holds half the probability",
-         "Smallest set of cells that together contain 50 % of the belief. Shrinks as evidence accumulates."),
-        ("90 % area", f"{a90:.1f} km²", f"of {total:.0f} km² reachable",
-         "Smallest set of cells that together contain 90 % of the belief."),
-        ("Belief entropy", f"{b.entropy:.2f} bits", "max 11.3 bits (uniform)",
-         "Shannon entropy H = −Σ P log₂ P of the belief map: overall uncertainty."),
-        ("Cells searched", f"{searched}", f"{searched * cell_km ** 2:.1f} km² · {len(sim.trace)} searches",
-         "Distinct cells searched so far (and total searches, including revisits)."),
-    ]
-    cards = "".join(f'<div class="lt-kpi" title="{escape(tip)}"><div class="k">{k}</div><div class="v">{v}</div>'
-                    f'<div class="s">{s}</div></div>' for k, v, s, tip in items)
-    return f'<div class="lt-kpis">{cards}</div>'
-
-
-def inspector(sim, max_rows=5):
-    dec = sim.agent.last_decision
-    if not dec:
-        body = '<div class="lt-label">Advance the mission to see the agent\'s first decision.</div>'
-    elif "U" not in dec[0]:
-        d = dec[0]
-        body = (f'<div class="lt-label">Fixed pattern — {escape(d["rule"])} → cell '
-                f'<b style="font-family:monospace;color:{C["text"]}">{d["cell"]}</b>.<br>'
-                f'The belief map is tracked for comparison but ignored when choosing.</div>')
-    else:
-        team = dec[0]["team"]
-        umax = max(d["U"] for d in dec) or 1.0
-        rows = []
-        for i, d in enumerate(dec[:max_rows]):
-            col = TEAM_COLORS[team] if i == 0 else C["slate"]
-            rows.append(
-                f'<div class="rank {"on" if i == 0 else ""}">{i + 1}</div>'
-                f'<div><div class="cell">cell {d["cell"][0]},{d["cell"][1]}</div>'
-                f'<div class="meta">P {fmt_prob(d["P"])} · pd {d["pd"]:.2f} · {d["T"]:.1f} min</div></div>'
-                f'<div class="u" title="expected detection probability per hour along the A* path">{fmt_rate(d["U"])}</div>'
-                f'<div class="ubar"><span style="width:{d["U"] / umax * 100:.1f}%;background:{col}"></span></div>')
-        body = (f'<div class="lt-label" style="margin-bottom:8px">Latest decision for '
-                f'<b style="color:{TEAM_COLORS[team]}">Team {team + 1}</b>. Each row: probability · detection '
-                f'probability · walking time → utility (expected detection per hour).</div><div class="lt-insp">{"".join(rows)}</div>'
-                f'<div class="lt-note">U = Σ P·pd along the A* path ÷ travel time. The most probable cell is '
-                f'not always chosen — distance matters.</div>')
-    return _md(f'<div class="lt-card"><h4>Why this decision?</h4>{body}</div>')
-
-
-def compact_stats(sim):
-    b, cfg = sim.agent.belief, sim.cfg
-    elapsed = sim.found_time if sim.outcome == "FOUND" else min(sim.t, cfg.t_max)
-    a90 = containment_area_km2(b.p, 0.9, cfg.cell_m / 1000)
-    items = [("Clock", fmt_minutes(elapsed)), ("POS", f"{b.pos_cum * 100:.1f} %"), ("90 % area", f"{a90:.1f} km²"),
-             ("Searched", f"{len({(s['r'], s['c']) for s in sim.trace})} cells")]
-    cards = "".join(f'<div class="lt-kpi" style="cursor:default"><div class="k">{k}</div><div class="v" '
-                    f'style="font-size:1.05rem">{v}</div></div>' for k, v in items)
-    return f'<div class="lt-kpis" style="grid-template-columns:repeat(4,minmax(0,1fr))">{cards}</div>'
-
-
-def team_roster(sim):
+def assignments(sim):
     t = sim.scenario.terrain
+    seg_p = segment_probs(sim.agent.belief.p)
     rows = []
     for i, pos in enumerate(sim.agent.pos):
-        path = sim.agent.paths[i]
+        target, path = sim.agent.targets[i], sim.agent.paths[i]
+        if sim.done or not sim.active[i] or target is None or not path:
+            rows.append(f'<span class="k">Team {i + 1}</span><span class="m">'
+                        f'{"standing down" if sim.done else "choosing next area"}</span><span class="v"></span>')
+            continue
         eta, prev = 0.0, pos
         for cell in path:
             eta += step_cost(t, prev, cell)
             prev = cell
-        target = sim.agent.targets[i]
-        state = "mission ended" if sim.done else "standing by" if not sim.active[i] else (
-            f"→ <b>{target[0]},{target[1]}</b> · {eta:.0f} min" if target and path else "deciding")
-        rows.append(f'<div class="lt-team"><span class="badge" style="background:{TEAM_COLORS[i]}">{i + 1}</span>'
-                    f'<span>at <b>{pos[0]},{pos[1]}</b></span><span>{state}</span></div>')
-    return _md(f'<div class="lt-card"><h4>Teams</h4>{"".join(rows)}</div>')
+        seg = segment_of(target)
+        rows.append(f'<span class="k">Team {i + 1}</span><span class="m">to <span class="lt-ref">{ref(*seg)}</span> · '
+                    f'{seg_p[seg] * 100:.1f} % chance</span><span class="v">{eta:.0f} min walk</span>')
+    note = ("Each team goes where it expects to find the person soonest: a likely square that is close by, "
+            "not simply the most likely square." if sim.agent.name == "bayesian"
+            else "Teams follow a fixed search pattern (comparison mode, set in Settings).")
+    return _md(f'<div class="lt-list">{"".join(rows)}</div><div class="lt-note" style="margin-top:6px">{note}</div>')
 
 
-def legend(items):
-    """items: list of (label, css_color, shape) with shape in {'sq','dot','line','star'}."""
-    out = []
-    for label, color, shape in items:
-        style = {"sq": "", "dot": "border-radius:50%;", "line": "height:3px;border-radius:2px;",
-                 "ring": f"background:transparent;border:2px solid {color};border-radius:50%;"}.get(shape, "")
-        bg = "" if shape == "ring" else f"background:{color};"
-        out.append(f'<span><i style="{bg}{style}"></i>{escape(label)}</span>')
-    return f'<div class="lt-legend">{"".join(out)}</div>'
+def snapshot(sim):
+    return {"t": elapsed(sim), "seg": segment_probs(sim.agent.belief.p).copy(),
+            "cells": len({(s["r"], s["c"]) for s in sim.trace})}
 
 
-def section(eyebrow, title, desc=""):
-    d = f'<div class="desc">{desc}</div>' if desc else ""
-    return _md(f'<div class="lt-section"><div class="eyebrow">{eyebrow}</div><div class="title">{title}</div>{d}</div>')
+def what_changed(before, sim):
+    if before is None or sim.outcome == "FOUND":
+        return ""
+    after = snapshot(sim)
+    dt = after["t"] - before["t"]
+    if dt <= 0.5:
+        return ""
+    km2 = (after["cells"] - before["cells"]) * (sim.cfg.cell_m / 1000) ** 2
+    d = after["seg"] - before["seg"]
+    n = d.shape[1]
+    lo, hi = divmod(int(np.argmin(d)), n), divmod(int(np.argmax(d)), n)
+    return _md(f"""<div class="lt-sub">In the last <b>{fmt_minutes(dt)}</b> the teams searched another
+        <b>{km2:.2f} km²</b> without finding the person. Square <span class="lt-ref">{ref(*lo)}</span> dropped by
+        {abs(d[lo]) * 100:.1f} points to {after['seg'][lo] * 100:.1f} %; unsearched squares gained, for example
+        <span class="lt-ref">{ref(*hi)}</span> (now {after['seg'][hi] * 100:.1f} %).</div>""")
 
 
-def stat_card(label, value, sub, color):
-    return _md(f'<div class="lt-stat"><div class="k">{label}</div><div class="v" style="color:{color}">{value}</div>'
-               f'<div class="s">{sub}</div></div>')
+def square_detail(row):
+    cls = ["Low", "Medium", "High"][row["cls"]]
+    change = row["p"] - row["p0"]
+    trend = "unchanged" if abs(change) < 0.0005 else (f"up {change * 100:.1f} points" if change > 0
+                                                       else f"down {abs(change) * 100:.1f} points")
+    return _md(f"""<div class="lt-headline" style="font-size:1rem">Square <span class="lt-ref">{row['ref']}</span> —
+        <b>{row['p'] * 100:.1f} %</b> chance · {cls} priority</div>
+        <div class="lt-sub">{row['dist_km']:.1f} km {row['dir']} of the last-seen point · {row['forest'] * 100:.0f} %
+        woodland · {row['searched'] * 100:.0f} % already searched · {trend} since the search began
+        (was {row['p0'] * 100:.1f} %).</div>""")
+
+
+def legend(style):
+    if style == "priority":
+        items = [("background:rgba(194,65,12,.42)", "High priority — together 50 % of the chance"),
+                 ("background:rgba(232,162,58,.32)", "Medium — the next 30 %"),
+                 ("background:transparent", "Low — the remaining 20 %")]
+    else:
+        items = [("background:linear-gradient(90deg,rgba(254,217,118,.6),rgba(227,26,28,.7),rgba(128,0,38,.8))",
+                  "Chance per 100 m cell (darker = more likely)")]
+    items += [(f"background:{C['ink']};transform:rotate(45deg);width:10px;height:10px", "Last seen"),
+              (f"background:{C['navy']};border-radius:50%", "Search team"),
+              ("background:rgba(31,58,95,.25)", "Searched ground")]
+    spans = "".join(f'<span><i style="{s}"></i>{escape(t)}</span>' for s, t in items)
+    return (f'<div class="lt-legend">{spans}</div><div class="lt-note" style="margin-top:4px">Squares are 500 m × 500 m. '
+            f'Each percentage is the model\'s probability added up over the square, so all squares together make '
+            f'100 %. Hover over or click a square for details.</div>')
+
+
+def section(title, desc=""):
+    d = f'<div class="d">{desc}</div>' if desc else ""
+    return _md(f'<div class="lt-section"><div class="t">{title}</div>{d}</div>')
+
+
+def figures_row(items):
+    cells = "".join(f'<div><div class="n" style="color:{c}">{v}</div><div class="l">{l}</div></div>' for v, l, c in items)
+    return f'<div class="lt-figure">{cells}</div>'
 
 
 def verdict(sa, sb):
-    """Factual one-line comparison of two simulations of the same scenario."""
     na, nb = NAMES[sa.agent.name], NAMES[sb.agent.name]
-    if not (sa.done and sb.done):
-        t = min(sa.t, sb.t)
-        lead = sa.agent.belief.pos_cum - sb.agent.belief.pos_cum
-        who = na if lead >= 0 else nb
-        return (f"Mission in progress ({fmt_minutes(t)}).",
-                f"{who} has covered {abs(lead) * 100:.1f} percentage points more probability so far.")
     fa, fb = sa.outcome == "FOUND", sb.outcome == "FOUND"
     if fa and fb:
-        faster, slower = (sa, sb) if sa.found_time <= sb.found_time else (sb, sa)
-        gap = slower.found_time - faster.found_time
-        return (f"Both found the person; {NAMES[faster.agent.name]} was {fmt_minutes(gap)} faster.",
-                f"{na}: {fmt_minutes(sa.found_time)} · {nb}: {fmt_minutes(sb.found_time)}")
+        fast, slow = (sa, sb) if sa.found_time <= sb.found_time else (sb, sa)
+        return (f"Both found the person; {NAMES[fast.agent.name]} was {fmt_minutes(slow.found_time - fast.found_time)} "
+                f"faster ({na}: {fmt_minutes(sa.found_time)}, {nb}: {fmt_minutes(sb.found_time)}).")
     if fa or fb:
         win, lose = (sa, sb) if fa else (sb, sa)
-        return (f"{NAMES[win.agent.name]} found the person at {fmt_minutes(win.found_time)}; "
-                f"{NAMES[lose.agent.name]} did not within {win.cfg.t_max / 60:.0f} h.",
-                "Same terrain, same hidden person, same detection luck — only the decision policy differs.")
-    return ("Neither strategy found the person within the time budget.",
-            f"Probability covered: {na} {sa.agent.belief.pos_cum * 100:.1f} % · {nb} {sb.agent.belief.pos_cum * 100:.1f} %")
+        return (f"{NAMES[win.agent.name]} found the person after {fmt_minutes(win.found_time)}; "
+                f"{NAMES[lose.agent.name]} did not within {win.cfg.t_max / 60:.0f} hours.")
+    return "Neither found the person within the search time in this scenario."
+
+
+def history_note(summary, dataset_label, synthetic):
+    if summary is None:
+        return ""
+    if summary.n_used == 0:
+        return '<div class="lt-callout warn">Historical records: none usable — the map uses the behaviour model only.</div>'
+    kind = ("<b>synthetic demonstration records, not real incidents</b>" if synthetic
+            else f"{summary.n_verified} of {summary.n_used} marked verified")
+    pooled = " (all profiles pooled)" if summary.pooled else ""
+    return _md(f"""<div class="lt-callout{' warn' if synthetic else ''}">Historical records: {summary.n_used}
+        incidents{pooled} from {escape(dataset_label)} — {kind}. Median distance travelled {summary.median_km:.1f} km.
+        They shape <b>{summary.weight * 100:.0f} %</b> of the starting map; the rest comes from the behaviour model.</div>""")
+
+
+def technical_details(sim):
+    b, cfg = sim.agent.belief, sim.cfg
+    km = cfg.cell_m / 1000
+    rows = [("Cumulative probability of success (POS)", f"{b.pos_cum * 100:.2f} %"),
+            ("Belief entropy", f"{b.entropy:.2f} bits (max 11.29)"),
+            ("50 % / 90 % containment area", f"{containment_area_km2(b.p, 0.5, km):.1f} / "
+                                              f"{containment_area_km2(b.p, 0.9, km):.1f} km²"),
+            ("Largest cell probability", fmt_prob(b.max_p)),
+            ("Searches incl. revisits / distinct cells",
+             f"{len(sim.trace)} / {len({(s['r'], s['c']) for s in sim.trace})}")]
+    out = "".join(f'<span class="m">{k}</span><span></span><span class="v">{v}</span>' for k, v in rows)
+    dec = sim.agent.last_decision
+    table = ""
+    if dec and "U" in dec[0]:
+        trs = "".join(f"<tr><td>{i + 1}</td><td>{d['cell'][0]},{d['cell'][1]}</td><td>{fmt_prob(d['P'])}</td>"
+                      f"<td>{d['pd']:.2f}</td><td>{d['T']:.1f}</td><td>{fmt_rate(d['U'])}</td></tr>"
+                      for i, d in enumerate(dec[:6]))
+        table = (f'<div class="lt-note" style="margin:10px 0 4px">Latest decision (team {dec[0]["team"] + 1}): candidate '
+                 f'cells ranked by utility U = Σ P·pd along the A* path ÷ walking time.</div>'
+                 f'<table style="width:100%;font-size:.8rem;font-family:IBM Plex Mono,monospace"><tr><th>#</th>'
+                 f'<th>cell</th><th>P</th><th>pd</th><th>min</th><th>U</th></tr>{trs}</table>')
+    return f'<div class="lt-list">{out}</div>{table}'

@@ -16,7 +16,7 @@ expanding-square search and 11.7 % for a lawnmower sweep; both differences have 
 | Model mismatch (B) | 34.0 % vs 19.7 % vs 9.3 % |
 | 1 → 4 teams | Bayesian 20 % → 48 %; expanding square 17 % → 26 % |
 | Ablation | no travel cost −11.0 pp (significant); prob-only shortlist −4.3 pp (significant); prior / detection model / coordination variant: no significant change |
-| Tests | 39 passing |
+| Tests | 48 passing |
 
 ## Equations to write on the board
 | | |
@@ -111,14 +111,43 @@ objects, and a test fails if agent code references the hidden location.
 O(E log V) with V = 2,500 and E ≈ 18,000. An episode takes about 1 second.
 
 ## Demo script (3 minutes)
-1. **Live mission**, Probability layer: point out the belief heatmap over the terrain, the dotted 50 % / 90 %
-   containment contours and the star (last known point).
-2. Press **+30 min** twice. The searched corridor turns dark (Bayes update) and the contours shift. Read one row of
-   *Why this decision?* aloud: P, pd, walking minutes, utility in % per hour.
-3. Turn on **Reveal true location** and press **Run to end**.
-4. **Head-to-head**: press **Run both to end** and read the verdict line.
-5. **Experiments**: forest plot (all CIs right of zero), then the ablation (travel time matters most).
-6. **How it works**: move the Bayes sliders to show probability flowing out of a searched cell.
+1. **Search** tab: "The red squares together hold half the probability." Point at the last-seen diamond and read the
+   one-sentence briefing.
+2. Hover a red square: its chance, distance and direction from the last-seen point. Mention that every square's
+   percentage is the exact sum of the model's belief, so all squares add to 100 %.
+3. Press **+30 min** twice. Searched ground turns blue-grey, the squares there drop, and *What changed* explains it.
+   Read one team assignment: "to F8, 2.8 % chance, 57 min walk", which is chance traded against walking time.
+4. Click a square and choose **Mark as the last-seen location**. The whole plan re-centres instantly.
+5. **Settings**: show that the advanced controls live here. Turn on *Demo set (synthetic)* and point at the warning
+   that these are not real incidents and what share of the map they shape.
+6. **Evidence**: the bars that are all clear of zero, the ablation, and "can past incidents help?".
+7. **Method**: move the Bayes slider.
+
+## Questions on the new features
+
+**Why squares and not the raw heatmap?** People plan searches in segments. Each square's value is the exact sum of
+the cell probabilities, so nothing is invented. The 100 m detail view is still in Settings.
+
+**What do red/amber/white mean exactly?** Red: the fewest squares holding 50 % of the probability. Amber: the
+next squares, up to 80 %. White: the rest. It is a containment definition, the same idea as SAR "probability areas".
+
+**Why is the last-seen square itself not red?** The distance model (lognormal) gives very little probability to
+"did not move at all", and the 2πr area correction spreads the probability over rings. Real systems add an explicit
+"stayed put" probability. This is listed as a limitation.
+
+**Did you use real historical data?** No, and on purpose. ISRID is not public. The NYS Forest Ranger dataset (6,779
+incidents, 2012–2025) has found coordinates but records the last-seen point only as a place name, so distance
+travelled cannot be computed. LostTrail's terrain is synthetic anyway. The app accepts a team's own records and ships
+a demo set labelled as synthetic.
+
+**How are historical records combined?** P₀ = (1 − w)·P_model + w·P_hist with w = w_max · n/(n + 20). The weight is
+small for few records and capped. It is a mixture, not a product, so it cannot zero out areas and does not
+double-count distance.
+
+**Did history help?** It made the map better calibrated: the person fell inside the red squares 47 % of the time,
+against 40 % for the model alone (ideal 50 %). It did not increase finds, and with 200 records success fell by
+3.7 points (CI −6.7 to −1.0), because the plan spreads over ground three teams cannot reach in 8 h. That is why the
+layer is off by default.
 
 ## Assumptions
 Stationary person · no false positives · independent passes · perfect map · person inside the grid · illustrative

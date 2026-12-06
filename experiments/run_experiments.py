@@ -7,6 +7,7 @@ Suites
   main         Experiment A (model correct) and B (model mismatch +30 %), 3 strategies, 300 scenarios
   ablation     the Bayesian agent with one component removed at a time, 300 scenarios
   sensitivity  success vs number of teams, time budget and mismatch level, 100 scenarios per cell
+  history      simulation study of the historical-records prior under model mismatch (+30 %), 300 scenarios
 
 Every strategy/variant in a scenario faces the same terrain, hidden person and detection random numbers.
 """
@@ -44,11 +45,42 @@ def scenario_seeds(master, n):
     return [int(s.generate_state(1)[0]) for s in np.random.SeedSequence(master).spawn(n)]
 
 
+# Historical-prior study: the person follows the TRUE profile (mismatch +30 %); records are simulated from a
+# chosen population and blended into the prior with shrinkage. Clearly a simulation, not real incidents.
+OTHER_PROFILE = {"child": "elderly", "hiker": "elderly", "elderly": "hiker"}
+HISTORY_VARIANTS = {
+    "model_only": None,
+    "history_10": {"n": 10, "population": "true"},
+    "history_50": {"n": 50, "population": "true"},
+    "history_200": {"n": 200, "population": "true"},
+    "misleading_50": {"n": 50, "population": "other"},
+}
+HISTORY_W_MAX = 0.5
+
+
+def _history_prior(sc, spec, mismatch):
+    from losttrail.belief import true_profile
+    from losttrail.config import PROFILES
+    from losttrail.history import build_prior, simulated_records
+    rng = np.random.default_rng(np.random.SeedSequence([sc.seed, 991]))
+    name = sc.profile if spec["population"] == "true" else OTHER_PROFILE[sc.profile]
+    population = true_profile(PROFILES[name], mismatch if spec["population"] == "true" else 0.0)
+    recs = simulated_records(population, spec["n"], rng)
+    recs["profile"] = sc.profile  # records are offered as if they matched the current profile
+    prior, summ = build_prior(sc.terrain, sc.profile, recs, sc.prior, w_max=HISTORY_W_MAX)
+    return prior, summ.weight
+
+
 def _episode(job):
     i, seed, mismatch, agent, overrides, label, extra = job
+    overrides = dict(overrides)
+    spec = overrides.pop("_history", None)
     cfg = replace(SimConfig(), **overrides)
     sc = make_scenario(seed, PROFILE_CYCLE[i % 3], mismatch, cfg)
-    m = Simulation(sc, agent, cfg).run().metrics()
+    prior, w = (None, 0.0) if spec is None else _history_prior(sc, spec, mismatch)
+    m = Simulation(sc, agent, cfg, prior=prior).run().metrics()
+    if spec is not None or label in HISTORY_VARIANTS:
+        m["history_weight"] = round(w, 4)
     m.update(scenario=i, variant=label, **extra)
     return m
 
@@ -83,9 +115,16 @@ def suite_sensitivity(n, master=EVAL_SEED):
     return {"sensitivity": jobs}
 
 
+def suite_history(n, master=EVAL_SEED, mismatch=0.3):
+    seeds = scenario_seeds(master, n)
+    jobs = [(i, sd, mismatch, "bayesian", {} if spec is None else {"_history": spec}, name, {})
+            for i, sd in enumerate(seeds) for name, spec in HISTORY_VARIANTS.items()]
+    return {"history": jobs}
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--suite", default="all", choices=["dev", "main", "ablation", "sensitivity", "all"])
+    ap.add_argument("--suite", default="all", choices=["dev", "main", "ablation", "sensitivity", "history", "all"])
     ap.add_argument("--n", type=int, default=300, help="scenarios for main/ablation")
     ap.add_argument("--n-sens", type=int, default=100, help="scenarios per sensitivity cell")
     ap.add_argument("--processes", type=int, default=max(1, cpu_count() - 2))
@@ -102,12 +141,14 @@ def main():
         suites.update(suite_ablation(args.n))
     if args.suite in ("sensitivity", "all"):
         suites.update(suite_sensitivity(args.n_sens))
+    if args.suite in ("history", "all"):
+        suites.update(suite_history(args.n))
     for name, jobs in suites.items():
         t1 = time.time()
         df = run_jobs(jobs, args.processes)
         df.to_csv(RESULTS / f"{name}.csv", index=False)
         print(f"{name}: {len(jobs)} episodes in {time.time() - t1:.0f} s")
-    if args.suite != "dev":
+    if args.suite in ("main", "ablation", "sensitivity", "all"):
         try:
             commit = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()
         except Exception:

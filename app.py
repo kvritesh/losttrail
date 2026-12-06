@@ -1,6 +1,13 @@
-"""LostTrail — Bayesian search & rescue planning console (Streamlit).   Run:  streamlit run app.py"""
+"""LostTrail — search planning for missing people in wild terrain (Streamlit).   Run:  streamlit run app.py
+
+Search    the map and a plain-language briefing (what a coordinator needs)
+Evidence  does it work? held-out experiments, ablation, sensitivity, historical-records study
+Method    how the agent reasons, with interactive examples
+Settings  (top right) simulation, map detail, historical records and demo options
+"""
+import hashlib
+import io
 import json
-import math
 import random
 from dataclasses import replace
 from pathlib import Path
@@ -9,23 +16,31 @@ import pandas as pd
 import streamlit as st
 
 from losttrail.config import PROFILES, SimConfig
+from losttrail.history import build_prior as history_prior
+from losttrail.history import load_incidents
+from losttrail.regions import ref, segment_center, segment_of
 from losttrail.simulation import Simulation, make_scenario
 from ui import components as ui
 from ui import figures as figs
 from ui.theme import C, CSS, NAMES, PLOT_CONFIG, STRATEGY_COLORS
 
-st.set_page_config(page_title="LostTrail · SAR planning console", page_icon="🧭", layout="wide",
-                   initial_sidebar_state="expanded")
+st.set_page_config(page_title="LostTrail", page_icon="🧭", layout="wide", initial_sidebar_state="collapsed")
 st.markdown(CSS, unsafe_allow_html=True)
-RESULTS = Path(__file__).parent / "results"
+ROOT = Path(__file__).parent
+RESULTS, DEMO = ROOT / "results", ROOT / "data" / "incidents" / "synthetic_demo.csv"
+ss = st.session_state
+for k, v in {"seed": 18, "profile": "hiker", "teams": 3, "hours": 8, "strategy": "bayesian", "mismatch": False,
+             "reveal": False, "map_style": "priority", "hist_mode": "off", "hist_w": 0.3, "lkp_override": None,
+             "playing": False, "snap": None}.items():
+    ss.setdefault(k, v)
 
 
 def html(s):
     st.markdown(s, unsafe_allow_html=True)
 
 
-def chart(fig, key):
-    st.plotly_chart(fig, use_container_width=True, config=PLOT_CONFIG, key=key)
+def chart(fig, key, **kw):
+    return st.plotly_chart(fig, use_container_width=True, config=PLOT_CONFIG, key=key, **kw)
 
 
 @st.cache_data(show_spinner=False)
@@ -36,330 +51,335 @@ def load_results():
     meta = json.loads((RESULTS / "run_meta.json").read_text(encoding="utf-8"))
     dfs = {e: pd.read_csv(RESULTS / f"experiment_{e}.csv") for e in ("A", "B")}
     sens = pd.read_csv(RESULTS / "sensitivity.csv") if (RESULTS / "sensitivity.csv").exists() else None
-    return summary, meta, dfs, sens
+    calib = json.loads((RESULTS / "calibration.json").read_text()) if (RESULTS / "calibration.json").exists() else None
+    return summary, meta, dfs, sens, calib
 
 
-def get_sim(key, seed, profile, mismatch, strategy, cfg):
-    sig = (seed, profile, mismatch, strategy, cfg)
-    if st.session_state.get(key + "_sig") != sig:
-        st.session_state[key] = Simulation(make_scenario(seed, profile, mismatch, cfg), strategy, cfg)
-        st.session_state[key + "_sig"] = sig
-        if key == "live":
-            st.session_state.playing = False
-    return st.session_state[key]
+@st.cache_data(show_spinner=False)
+def demo_records():
+    return load_incidents(DEMO)
+
+
+# ------------------------------------------------------------------ mission state
+def _records():
+    """(records DataFrame or None, label, synthetic?, error)."""
+    if ss.hist_mode == "demo":
+        return demo_records(), "the synthetic demonstration set", True, None
+    if ss.hist_mode == "upload" and ss.get("hist_file") is not None:
+        try:
+            return load_incidents(io.BytesIO(ss.hist_file.getvalue())), ss.hist_file.name, False, None
+        except Exception as e:  # malformed upload: explain, fall back to the model
+            return None, ss.hist_file.name, False, str(e)
+    return None, "", False, None
+
+
+def _mission_key():
+    upload = ss.get("hist_file")
+    digest = hashlib.md5(upload.getvalue()).hexdigest() if (ss.hist_mode == "upload" and upload is not None) else ""
+    return (ss.seed, ss.profile, ss.teams, ss.hours, ss.strategy, ss.mismatch, ss.lkp_override, ss.hist_mode,
+            round(ss.hist_w, 3), digest)
+
+
+def get_mission():
+    key = _mission_key()
+    if ss.get("mission_key") != key:
+        cfg = replace(SimConfig(), n_teams=ss.teams, t_max=ss.hours * 60.0)
+        sc = make_scenario(ss.seed, ss.profile, 0.3 if ss.mismatch else 0.0, cfg, lkp=ss.lkp_override)
+        records, label, synthetic, error = _records()
+        prior, hsum = sc.prior, None
+        if records is not None:
+            prior, hsum = history_prior(sc.terrain, ss.profile, records, sc.prior, w_max=ss.hist_w)
+        sim = Simulation(sc, ss.strategy, cfg, prior=prior)
+        for i in range(cfg.n_teams):
+            sim.agent.plan(i)  # show the first assignments before anyone moves
+        ss.sim, ss.hist, ss.hist_error = sim, (hsum, label, synthetic), error
+        ss.mission_key, ss.snap, ss.playing = key, None, False
+    return ss.sim
 
 
 def _random_seed():
-    st.session_state.seed = random.randint(0, 9999)
+    ss.seed = random.randint(0, 9999)
+    ss.lkp_override = None
 
 
-# ---------------------------------------------------------------- sidebar: mission setup
-st.session_state.setdefault("seed", 18)
-with st.sidebar:
-    html(ui.section("Mission setup", "Scenario", "Every control rebuilds the same reproducible scenario for all tabs."))
+# ------------------------------------------------------------------ header and settings
+top_l, top_r = st.columns([5, 1], vertical_alignment="center")
+top_l.markdown(ui.brand(), unsafe_allow_html=True)
+with top_r.popover("Settings", icon=":material/tune:", use_container_width=True):
+    st.markdown("**Map**")
+    st.radio("Map detail", ["priority", "detailed"], key="map_style", horizontal=True,
+             format_func={"priority": "Priority squares", "detailed": "Detailed probability"}.get)
+    st.markdown("**Historical incident records**")
+    st.radio("Use past incidents to shape the starting map", ["off", "demo", "upload"], key="hist_mode",
+             format_func={"off": "Off", "demo": "Demo set (synthetic)", "upload": "Upload CSV"}.get)
+    if ss.hist_mode == "upload":
+        st.file_uploader("Incident records (see data/incidents/TEMPLATE.csv)", type="csv", key="hist_file")
+    st.slider("Maximum influence of historical records", 0.0, 0.5, key="hist_w", step=0.05,
+              help="Upper limit on the share of the starting map that comes from past incidents. The actual share "
+                   "shrinks when there are few records: w = max × n / (n + 20).")
+    st.markdown("**Simulation**")
+    st.slider("Search time available (hours)", 2, 12, key="hours")
+    st.selectbox("Planning method", list(NAMES), key="strategy", format_func=NAMES.get,
+                 help="Compare LostTrail with two fixed search patterns.")
+    st.toggle("Person behaves differently from the model (+30 % distance)", key="mismatch")
     c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
-    seed = int(c1.number_input("Scenario seed", 0, 99999, step=1, key="seed"))
+    c1.number_input("Scenario", 0, 99999, step=1, key="seed", help="Reproducible terrain and hidden person.")
     c2.button("", icon=":material/casino:", on_click=_random_seed, help="Random scenario", use_container_width=True)
-    profile = st.segmented_control("Lost-person profile", list(PROFILES), default="hiker", format_func=str.title,
-                                   key="profile") or "hiker"
-    n_teams = st.slider("Search teams", 1, 4, 3)
-    hours = st.slider("Time budget (hours)", 2, 12, 8)
-    mismatch = 0.3 if st.toggle("Model mismatch (+30 %)", help="The hidden person wanders 30 % further and cares "
-                                "less about terrain than the agent assumes — a robustness test.") else 0.0
-    reveal = st.toggle("Reveal true location", help="Shows the hidden person on the maps. The agent never sees it.")
-    html(f'<div class="lt-note" style="margin-top:14px">The agent only receives search outcomes (found / not found). '
-         f'Source: <a href="https://github.com/kvritesh/losttrail" style="color:{C["muted"]}">github.com/kvritesh/losttrail</a></div>')
+    st.toggle("Show the person's true location (demo only)", key="reveal")
 
-cfg = replace(SimConfig(), n_teams=n_teams, t_max=hours * 60.0)
-html(ui.header(seed, profile, n_teams, cfg.t_max, mismatch))
-tab_live, tab_h2h, tab_exp, tab_how = st.tabs([":material/radar: Live mission", ":material/compare_arrows: Head-to-head",
-                                               ":material/monitoring: Experiments", ":material/schema: How it works"])
+tab_search, tab_evidence, tab_method = st.tabs(["Search", "Evidence", "Method"])
 
-MAP_LEGEND = [("Team (number) and path", C["accent"], "dot"), ("Current target", C["teal"], "ring"),
-              ("Last known point", "#FDE68A", "star"), ("Base camp", "#F8FAFC", "sq"), ("Trail", C["trail"], "line"),
-              ("River", C["water"], "sq"), ("Cliff (impassable)", "#2A3340", "sq")]
-
-# ---------------------------------------------------------------- live mission
-with tab_live:
-    @st.fragment(run_every=0.5 if st.session_state.get("playing") else None)
-    def live_console():
-        b = st.columns([1.5, 1.35, 0.95, 0.85, 0.95, 1.05, 0.85], vertical_alignment="bottom")
-        strategy = b[0].selectbox("Search strategy", list(NAMES), format_func=NAMES.get, key="strategy")
-        layer = b[1].segmented_control("Map layer", ["belief", "terrain"], default="belief", key="layer",
-                                       format_func={"belief": "Probability", "terrain": "Terrain"}.get) or "belief"
-        sim = get_sim("live", seed, profile, mismatch, strategy, cfg)
-        if st.session_state.get("playing"):
+# ------------------------------------------------------------------ search
+with tab_search:
+    @st.fragment(run_every=0.6 if ss.playing else None)
+    def search_view():
+        if ss.profile is None:
+            ss.profile = "hiker"
+        if ss.teams is None:
+            ss.teams = 3
+        sim = get_mission()
+        if ss.playing:
             sim.run_until(sim.t + 5)
             if sim.done:
-                st.session_state.playing = False
+                ss.playing = False
                 st.rerun()
-        playing = st.session_state.get("playing", False)
-        b = b[2:]
-        if b[0].button("Pause" if playing else "Play", icon=":material/pause:" if playing else ":material/play_arrow:",
-                       type="primary", use_container_width=True, disabled=sim.done,
-                       help="Advance 5 mission-minutes every half second"):
-            st.session_state.playing = not playing
-            st.rerun()
-        if b[1].button("Step", icon=":material/skip_next:", use_container_width=True, disabled=sim.done,
-                       help="One team moves one cell"):
-            sim.step()
-        if b[2].button("+30 min", icon=":material/fast_forward:", use_container_width=True, disabled=sim.done):
-            sim.run_until(sim.t + 30)
-        if b[3].button("Run to end", icon=":material/last_page:", use_container_width=True, disabled=sim.done):
-            sim.run()
-        if b[4].button("Reset", icon=":material/restart_alt:", use_container_width=True):
-            st.session_state.pop("live_sig", None)
-            st.session_state.playing = False
-            st.rerun()
+        sel_state = ss.get("map")
+        pts = (sel_state or {}).get("selection", {}).get("points", []) if sel_state else []
+        selected = tuple(pts[0]["customdata"]) if pts and pts[0].get("customdata") else None
+        rows = {(r["r"], r["c"]): r for r in figs.segment_table(sim)}
 
-        left, right = st.columns([1.62, 1], gap="large")
-        with left:
-            chart(figs.mission_map(sim, layer, reveal, height=575), "live_map")
-            extra = [("50 % / 90 % containment", "#E6EDF3", "line")] if layer == "belief" else \
-                [("Searched", "#4A525C", "sq"), ("Dense forest", "#1F4A2C", "sq")]
-            if reveal:
-                extra.append(("Missing person (truth)", C["red"], "dot"))
-            html(ui.legend(MAP_LEGEND + extra))
-            chart(figs.mission_timeline([(NAMES[strategy], sim, STRATEGY_COLORS[strategy])], height=230,
-                                        title="Search progress"), "live_timeline")
+        left, right = st.columns([1.75, 1], gap="large")
         with right:
-            html(ui.mission_card(sim))
-            html(ui.kpi_grid(sim))
-            html(ui.inspector(sim))
-            html(ui.team_roster(sim))
+            html('<div class="lt-h">Missing person</div>')
+            st.segmented_control("Who is missing?", list(PROFILES), key="profile", format_func=str.title,
+                                 label_visibility="collapsed")
+            st.segmented_control("Search teams available", [1, 2, 3, 4], key="teams",
+                                 format_func=lambda n: f"{n} team" + ("s" if n > 1 else ""))
+            lkp_ref = ref(*segment_of(sim.scenario.terrain.lkp))
+            html(f'<div class="lt-sub">Last seen in square <span class="lt-ref">{lkp_ref}</span>'
+                 f'{" (moved by you)" if ss.lkp_override else ""}. To change it, click a square on the map.</div>')
+            html('<hr class="lt-rule">')
+            html(ui.status_block(sim))
+            html(ui.headline(sim))
+            if sim.done:
+                if st.button("New search on this scenario", icon=":material/restart_alt:", use_container_width=True):
+                    ss.pop("mission_key", None)
+                    st.rerun()
+            else:
+                b1, b2, b3 = st.columns([1.2, 1, 1])
+                if b1.button("Pause" if ss.playing else ("Start search" if len(sim.trace) <= 1 else "Continue"),
+                             icon=":material/pause:" if ss.playing else ":material/play_arrow:", type="primary",
+                             use_container_width=True, help="Advance the search continuously"):
+                    if not ss.playing:
+                        ss.snap = ui.snapshot(sim)
+                    ss.playing = not ss.playing
+                    st.rerun()
+                if b2.button("+30 min", icon=":material/fast_forward:", use_container_width=True,
+                             help="Advance the search by 30 minutes"):
+                    ss.snap = ui.snapshot(sim)
+                    sim.run_until(sim.t + 30)
+                if b3.button("Restart", icon=":material/restart_alt:", use_container_width=True):
+                    ss.pop("mission_key", None)
+                    st.rerun()
+            change = ui.what_changed(ss.snap, sim)
+            if change:
+                html('<div class="lt-h">What changed</div>' + change)
+            html('<div class="lt-h">Team assignments</div>')
+            html(ui.assignments(sim))
+            if selected in rows:
+                html('<div class="lt-h">Selected square</div>')
+                html(ui.square_detail(rows[selected]))
+                if st.button(f"Mark {rows[selected]['ref']} as the last-seen location", icon=":material/place:",
+                             use_container_width=True, help="Moves the last-seen point to this square and restarts"):
+                    ss.lkp_override = segment_center(selected)
+                    ss.pop("map", None)
+                    st.rerun()
+            if ss.lkp_override is not None:
+                if st.button("Back to the reported last-seen location", use_container_width=True):
+                    ss.lkp_override = None
+                    st.rerun()
+            hsum, label, synthetic = ss.hist
+            if ss.get("hist_error"):
+                html(f'<div class="lt-callout warn">Could not read {label}: {ss.hist_error}. '
+                     f'Using the behaviour model only.</div>')
+            html(ui.history_note(hsum, label, synthetic))
+            with st.expander("Technical details"):
+                html(ui.technical_details(sim))
+        with left:
+            fig = figs.search_map(sim, ss.map_style, selected, ss.reveal, show_teams=True, height=730)
+            fig.update_traces(selector=dict(type="scatter"), selected=dict(marker=dict(opacity=1)),
+                              unselected=dict(marker=dict(opacity=1)))
+            chart(fig, "map", on_select="rerun", selection_mode="points")
+            html(ui.legend(ss.map_style))
 
-    live_console()
+    search_view()
 
-# ---------------------------------------------------------------- head-to-head
-with tab_h2h:
-    h1, h2 = st.columns([1.2, 4.3], vertical_alignment="bottom")
-    rival = h1.selectbox("Compare the Bayesian agent with", ["expanding_square", "lawnmower"], format_func=NAMES.get)
-    sa = get_sim("h2h_a", seed, profile, mismatch, "bayesian", cfg)
-    sb = get_sim("h2h_b", seed, profile, mismatch, rival, cfg)
-    with h2:
-        b = st.columns([1, 1.2, 1, 3])
-        if b[0].button("+30 min", icon=":material/fast_forward:", use_container_width=True, key="h2h_30"):
-            target = max(sa.t, sb.t) + 30
-            sa.run_until(target)
-            sb.run_until(target)
-        if b[1].button("Run both to end", icon=":material/last_page:", type="primary", use_container_width=True):
-            sa.run()
-            sb.run()
-        if b[2].button("Reset", icon=":material/restart_alt:", use_container_width=True, key="h2h_reset"):
-            st.session_state.pop("h2h_a_sig", None)
-            st.session_state.pop("h2h_b_sig", None)
-            st.rerun()
-    head, sub = ui.verdict(sa, sb)
-    html(f'<div class="lt-verdict">{head}<div class="sub">{sub}</div></div>')
-    l, r = st.columns(2, gap="large")
-    for col, s, key in ((l, sa, "h2h_map_a"), (r, sb, "h2h_map_b")):
-        with col:
-            color = STRATEGY_COLORS[s.agent.name]
-            html(f'<div class="lt-row" style="margin:4px 0 8px"><span style="font-size:1.05rem;font-weight:700;'
-                 f'color:{color}">{NAMES[s.agent.name]}</span>{ui.status_pill(s.outcome)}</div>')
-            html(ui.compact_stats(s))
-            chart(figs.mission_map(s, "belief", reveal, height=470, show_colorbar=False), key)
-    html(ui.legend(MAP_LEGEND + [("50 % / 90 % containment", "#E6EDF3", "line")]))
-    chart(figs.mission_timeline([(NAMES["bayesian"], sa, C["accent"]), (NAMES[rival], sb, STRATEGY_COLORS[rival])],
-                                height=260, title="Probability of success over time — same terrain, person and luck"),
-          "h2h_timeline")
-
-# ---------------------------------------------------------------- experiments
-with tab_exp:
+# ------------------------------------------------------------------ evidence
+with tab_evidence:
     data = load_results()
     if data is None:
-        st.info("No results yet. Run `python -m experiments.run_experiments` then `python -m experiments.analyse`.")
+        st.info("No experiment results yet. Run `python -m experiments.run_experiments` and "
+                "`python -m experiments.analyse`.")
     else:
-        summary, meta, dfs, sens = data
+        summary, meta, dfs, sens, calib = data
         n = meta["n_scenarios"]
-        html(ui.section("Held-out evaluation", f"{n} paired scenarios",
-                        f"Every strategy searched the same {n} scenarios — same terrain, same hidden person and the same "
-                        f"detection random numbers — with {meta['config']['n_teams']} teams and an "
-                        f"{meta['config']['t_max'] / 60:.0f}-hour budget. Design choices were tuned on separate seeds "
-                        f"(master seed {meta['dev_master_seed']}); these results use master seed {meta['eval_master_seed']}."))
-        exp = st.segmented_control("Condition", ["A", "B"], default="A", key="exp",
-                                   format_func={"A": "A · agent model correct", "B": "B · model mismatch +30 %"}.get) or "A"
-        s = summary[exp]["strategies"]
-        cols = st.columns(3)
-        for col, k in zip(cols, NAMES):
-            col.markdown(ui.stat_card(NAMES[k], f"{s[k]['success_rate'] * 100:.1f} %",
-                                      f"found within budget · detection AUC {s[k]['auc']:.3f}", STRATEGY_COLORS[k]),
-                         unsafe_allow_html=True)
-        c1, c2 = st.columns([1.35, 1], gap="large")
+        sA = summary["A"]["strategies"]
+        html(ui.section("Does LostTrail find people sooner?",
+                        f"{n} simulated searches that LostTrail had never seen during development. Every method searched "
+                        f"exactly the same terrain for exactly the same hidden person, with {meta['config']['n_teams']} "
+                        f"teams and {meta['config']['t_max'] / 60:.0f} hours."))
+        html(ui.figures_row([(f"{sA[k]['success_rate'] * 100:.0f} %", f"found by {NAMES[k]}", STRATEGY_COLORS[k])
+                             for k in NAMES]))
+        c1, c2 = st.columns([1.3, 1], gap="large")
         with c1:
-            html('<div class="lt-label" style="margin-top:14px">Detection curve — share of scenarios solved by each '
-                 'point in the mission</div>')
-            chart(figs.detection_curves(dfs[exp]), f"det_{exp}")
+            chart(figs.detection_curves(dfs["A"]), "ev_curve")
+            html('<div class="lt-note">Share of the searches in which the person had been found, hour by hour.</div>')
         with c2:
-            html('<div class="lt-label" style="margin-top:14px">Paired gain of the Bayesian agent (95 % bootstrap CI)</div>')
-            chart(figs.forest_plot(summary, height=300), "forest")
-            tA = summary["A"]["tests"][0]
-            html(f'<div class="lt-verdict" style="margin-top:4px">Every interval lies to the right of zero.'
-                 f'<div class="sub">Against the expanding square (condition A) the agent finds the person '
-                 f'{tA["success_diff"] * 100:+.1f} pp more often (CI {tA["success_diff_ci"][0] * 100:+.1f} to '
-                 f'{tA["success_diff_ci"][1] * 100:+.1f}; McNemar p = {tA["mcnemar_p"]:.1g}).</div></div>')
+            chart(figs.comparison_chart(summary), "ev_cmp")
+            t = summary["A"]["tests"][0]
+            html(f'<div class="lt-note">Extra people found per 100 searches, with 95 % confidence intervals. All bars '
+                 f'are clear of zero: against the standard expanding-square pattern LostTrail finds '
+                 f'{t["success_diff"] * 100:.0f} more people per 100 searches ({t["success_diff_ci"][0] * 100:.0f} to '
+                 f'{t["success_diff_ci"][1] * 100:.0f}). "Model wrong" means the person behaved differently from what '
+                 f'LostTrail assumed.</div>')
 
         if "ablation" in summary:
-            html(ui.section("Ablation", "Which parts of the agent matter?",
-                            "The full agent is re-run on the same scenarios with one component removed at a time. "
-                            "Amber bars: the 95 % confidence interval excludes zero."))
-            a1, a2 = st.columns([1.6, 1], gap="large")
+            html(ui.section("What makes it work",
+                            "Each part of the planner was switched off in turn and the same searches were repeated."))
+            a1, a2 = st.columns([1.3, 1], gap="large")
             with a1:
-                chart(figs.ablation_chart(summary), "ablation")
+                chart(figs.ablation_chart(summary), "ev_abl")
             with a2:
                 tests = {t["b"]: t for t in summary["ablation"]["tests"]}
-                nt, ps = tests["no_travel_cost"], tests["prob_only_shortlist"]
-                html(f'<div class="lt-card"><h4>Findings</h4><div class="lt-label" style="line-height:1.6">'
-                     f'<b style="color:{C["text"]}">Travel-time reasoning is the main source of the gain:</b> going to the '
-                     f'most probable cell instead costs {nt["success_diff"] * 100:.1f} pp.<br><br>'
-                     f'<b style="color:{C["text"]}">The Dijkstra candidate shortlist adds</b> '
-                     f'{ps["success_diff"] * 100:.1f} pp.<br><br>'
-                     f'The terrain-aware prior, the imperfect-detection model and the coordination variant made no '
-                     f'significant difference in this setting — reported, not hidden.</div></div>')
+                html(f'<div class="lt-sub" style="margin-top:12px">Taking walking time into account matters most: without '
+                     f'it, {tests["no_travel_cost"]["success_diff"] * 100:.0f} fewer people are found per 100 searches. '
+                     f'Shortlisting candidate areas by travel time adds about '
+                     f'{tests["prob_only_shortlist"]["success_diff"] * 100:.0f} more. The other parts (grey) made no '
+                     f'measurable difference in these tests.</div>')
         if sens is not None:
-            html(ui.section("Sensitivity", "Does the advantage hold when conditions change?",
-                            f"{meta['n_sensitivity']} scenarios per point. Each panel varies one factor; the others stay "
-                            f"at 3 teams, 8 hours and no mismatch."))
-            chart(figs.sensitivity_chart(sens), "sensitivity")
-        html(ui.section("Breakdown", "Success by lost-person profile (condition A)"))
-        p1, p2 = st.columns([1.6, 1], gap="large")
-        with p1:
-            chart(figs.profile_chart(summary), "profiles")
-        with p2:
-            with st.expander("Statistical methods", expanded=True):
-                st.markdown("- **Paired design** with common random numbers: only the policy differs.\n"
-                            "- **McNemar's exact test** on paired found / not-found outcomes.\n"
-                            "- **Wilcoxon signed-rank** on paired time to find.\n"
-                            "- **Paired bootstrap** (5,000 resamples) for 95 % CIs of differences.\n"
-                            "- **Detection AUC** = mean of (1 − t / T) with not-found scored 0.")
-        html(f'<div class="lt-note">Generated {meta["timestamp"]} · raw per-episode CSVs in results/ · '
-             f'reproduce with python -m experiments.run_experiments</div>')
+            html(ui.section("Does the advantage hold?",
+                            f"The same comparison with more or fewer teams, more or less time, and a person who behaves "
+                            f"increasingly unlike the model ({meta['n_sensitivity']} searches per point)."))
+            chart(figs.sensitivity_chart(sens), "ev_sens")
 
-# ---------------------------------------------------------------- how it works
-_STEPS = [("1 · PERCEIVE", "Search outcome", "found / not found", C["blue"]),
-          ("2 · UPDATE", "Bayes' rule", "belief over 2,500 cells", C["accent"]),
-          ("3 · COORDINATE", "Discount plans", "P·(1 − pd) for others", C["violet"]),
-          ("4 · SHORTLIST", "Dijkstra field", "P·pd and P·pd / T", C["teal"]),
-          ("5 · DECIDE", "Utility via A*", "max Σ P·pd / T", C["accent"])]
-_boxes = "".join(
-    f'<rect x="{205 + i * 160}" y="50" width="134" height="96" rx="12" fill="{C["surface"]}" stroke="{col}"/>'
-    f'<text x="{272 + i * 160}" y="80" fill="{col}" font-size="12" font-weight="700" text-anchor="middle">{num}</text>'
-    f'<text x="{272 + i * 160}" y="103" fill="{C["text"]}" font-size="14" font-weight="700" text-anchor="middle">{a}</text>'
-    f'<text x="{272 + i * 160}" y="124" fill="{C["muted"]}" font-size="12" text-anchor="middle">{b_}</text>'
-    for i, (num, a, b_, col) in enumerate(_STEPS))
-_gaps = [(161, 203)] + [(341 + i * 160, 363 + i * 160) for i in range(4)] + [(981, 1008)]
-_arrows = "".join(f'<line x1="{a}" y1="98" x2="{b_}" y2="98" stroke="{C["muted"]}" stroke-width="1.6" '
-                  f'marker-end="url(#ar)"/>' for a, b_ in _gaps)
-ARCH_SVG = (
-    f'<svg viewBox="0 0 1160 230" width="100%" role="img" aria-label="Agent cycle: perceive, update, coordinate, '
-    f'shortlist, decide, act" style="font-family:Inter,sans-serif">'
-    f'<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '
-    f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{C["muted"]}"/></marker></defs>'
-    f'<text x="85" y="34" fill="{C["faint"]}" font-size="11" text-anchor="middle">knows the truth</text>'
-    f'<text x="600" y="34" fill="{C["faint"]}" font-size="11" text-anchor="middle">agent — sees only percepts</text>'
-    f'<line x1="200" y1="40" x2="1000" y2="40" stroke="{C["border"]}" stroke-dasharray="3 4"/>'
-    f'<rect x="10" y="50" width="150" height="96" rx="12" fill="{C["surface2"]}" stroke="{C["border_hi"]}"/>'
-    f'<text x="85" y="90" fill="{C["text"]}" font-size="15" font-weight="700" text-anchor="middle">Environment</text>'
-    f'<text x="85" y="112" fill="{C["muted"]}" font-size="12" text-anchor="middle">terrain · hidden person</text>'
-    f'<text x="85" y="129" fill="{C["muted"]}" font-size="12" text-anchor="middle">detection luck</text>'
-    f'{_boxes}'
-    f'<rect x="1010" y="50" width="140" height="96" rx="12" fill="{C["surface2"]}" stroke="{C["border_hi"]}"/>'
-    f'<text x="1080" y="90" fill="{C["text"]}" font-size="15" font-weight="700" text-anchor="middle">6 · Act</text>'
-    f'<text x="1080" y="112" fill="{C["muted"]}" font-size="12" text-anchor="middle">walk the A* path,</text>'
-    f'<text x="1080" y="129" fill="{C["muted"]}" font-size="12" text-anchor="middle">search every cell</text>'
-    f'{_arrows}'
-    f'<path d="M1080 148 V196 H85 V150" fill="none" stroke="{C["muted"]}" stroke-width="1.6" stroke-dasharray="5 5" '
-    f'marker-end="url(#ar)"/>'
-    f'<text x="582" y="218" fill="{C["muted"]}" font-size="12" text-anchor="middle">every cell a team enters produces '
-    f'a new percept — the loop repeats until the person is found or time runs out</text></svg>')
+        if "history" in summary:
+            h = summary["history"]
+            html(ui.section("Can past incidents help?",
+                            "We looked for public records of previous missing-person incidents (where people were last "
+                            "seen and where they were found) and tested what such records would add."))
+            h1, h2 = st.columns([1.3, 1], gap="large")
+            with h2:
+                html(f"""<div class="lt-sub"><b>What real data exists.</b> The international lost-person database
+                    (ISRID, <a href="https://dbs-sar.com/SAR_Research/ISRID.htm">dbS Productions</a>) is not publicly
+                    downloadable. New York State publishes
+                    <a href="https://data.ny.gov/d/u6hu-h7p5">Forest Ranger search-and-rescue missions</a>: 6,779
+                    incidents (Jan 2012 – Dec 2025) with found locations, but the last-seen point is given only as a
+                    place name, so distance travelled cannot be computed. In that data 28 % of people were found
+                    outside the planned search area. LostTrail's map is synthetic, so no real records apply to it.</div>""")
+                html(f"""<div class="lt-sub" style="margin-top:10px"><b>What the simulation shows.</b> Records that
+                    match how people really behave make the starting map more honest — the person fell inside the red
+                    squares {calib['history_200']['person_in_high_priority'] * 100:.0f} % of the time instead of
+                    {calib['model_only']['person_in_high_priority'] * 100:.0f} % (ideal: 50 %). But they did not help
+                    teams find people sooner: the likely area grows beyond what {meta['config']['n_teams']} teams can
+                    cover in time. Historical records are therefore off by default and capped.</div>"""
+                     if calib else "")
+            with h1:
+                chart(figs.history_chart(h), "ev_hist")
+                html(f'<div class="lt-note">Simulation study, {h["n"]} searches, person behaving differently from the '
+                     f'model. Records are simulated, never presented as real incidents.</div>')
 
-with tab_how:
-    html(ui.section("Architecture", "A model-based, utility-based agent",
-                    "The agent keeps a belief over where the person could be (its internal model), updates it from "
-                    "evidence and chooses actions by expected utility. Only the environment knows the truth."))
-    html(f'<div class="lt-card" style="padding:18px">{ARCH_SVG}</div>')
-    p1, p2 = st.columns(2, gap="large")
-    with p1:
-        st.markdown("""
-| PEAS | |
-|---|---|
-| **Performance** | P(find within budget), time to find, distance |
-| **Environment** | 50 × 50 grid of 100 m cells, hidden stationary person |
-| **Actuators** | move each team one cell; entering a cell searches it |
-| **Sensors** | team GPS, found / not found, terrain map |
-""")
-    with p2:
-        st.markdown("""
-| Environment property | Value |
-|---|---|
-| Observability | partially observable |
-| Determinism | stochastic (pd < 1) |
-| Episodes | sequential |
-| Dynamics | static (stationary person) |
-| State and actions | discrete |
-""")
+        html(ui.section("Try it on the current scenario",
+                        "Run LostTrail and a fixed search pattern on the scenario shown on the Search tab."))
+        k1, k2 = st.columns([1, 3], vertical_alignment="bottom")
+        rival = k1.selectbox("Compare with", ["expanding_square", "lawnmower"], format_func=NAMES.get)
+        if k2.button("Run both searches", icon=":material/play_arrow:"):
+            base = get_mission()
+            sa = Simulation(base.scenario, "bayesian", base.cfg, prior=base.prior).run()
+            sb = Simulation(base.scenario, rival, base.cfg, prior=base.prior).run()
+            ss.compare = (sa, sb)
+        if ss.get("compare"):
+            sa, sb = ss.compare
+            html(f'<div class="lt-headline" style="margin:8px 0">{ui.verdict(sa, sb)}</div>')
+            chart(figs.pos_timeline([(NAMES[sa.agent.name], sa, STRATEGY_COLORS[sa.agent.name]),
+                                     (NAMES[sb.agent.name], sb, STRATEGY_COLORS[sb.agent.name])]), "ev_tl")
+        with st.expander("How these numbers were produced"):
+            st.markdown(f"- Tuned on separate scenarios (seed {meta['dev_master_seed']}); evaluated on held-out "
+                        f"scenarios (seed {meta['eval_master_seed']}).\n"
+                        "- Paired design with common random numbers: only the planning method differs.\n"
+                        "- McNemar's exact test (found / not found), Wilcoxon signed-rank (time to find), paired "
+                        "bootstrap 95 % confidence intervals (5,000 resamples).\n"
+                        "- Raw per-search results are in `results/`; the report gives full tables.")
 
-    html(ui.section("Step 2 · Belief update", "Bayes' rule after an empty search",
-                    "Try it: a cell holds probability P(s) and is searched with detection probability pd. Nothing is found."))
-    q1, q2 = st.columns([1, 1.3], gap="large")
-    with q1:
-        ps = st.slider("Prior probability of the searched cell, P(s)", 0.01, 0.90, 0.20, 0.01)
-        pd_ = st.slider("Detection probability of the search, pd", 0.05, 0.95, 0.50, 0.05)
-        st.latex(r"P'(s)=\frac{P(s)\,(1-p_d)}{1-P(s)\,p_d}\qquad P'(c)=\frac{P(c)}{1-P(s)\,p_d}")
-    with q2:
+# ------------------------------------------------------------------ method
+_STEPS = [("1", "Start from experience", "Lost-person behaviour and terrain give a first map of likely places."),
+          ("2", "Learn from every search", "An empty search lowers that spot and raises everywhere else (Bayes' rule)."),
+          ("3", "Weigh chance against walking", "Each team goes where it expects to find the person soonest."),
+          ("4", "Plan the route", "Dijkstra shortlists reachable areas; A* finds the fastest path over the terrain.")]
+_cards = "".join(
+    f'<g transform="translate({20 + i * 285},20)"><rect width="265" height="118" rx="8" fill="#FFFFFF" '
+    f'stroke="{C["line_hi"]}"/><text x="18" y="34" font-size="22" font-weight="700" fill="{C["high"]}">{n}</text>'
+    f'<text x="46" y="33" font-size="15" font-weight="700" fill="{C["ink"]}">{t}</text>'
+    f'<foreignObject x="18" y="46" width="232" height="66"><div xmlns="http://www.w3.org/1999/xhtml" '
+    f'style="font:13px IBM Plex Sans,sans-serif;color:{C["muted"]};line-height:1.4">{d}</div></foreignObject></g>'
+    + (f'<path d="M{287 + i * 285} 79 l14 0" stroke="{C["muted"]}" stroke-width="1.6" marker-end="url(#a)"/>'
+       if i < 3 else "")
+    for i, (n, t, d) in enumerate(_STEPS))
+LOOP_SVG = (f'<svg viewBox="0 0 1160 190" width="100%" role="img" aria-label="LostTrail reasoning steps" '
+            f'style="font-family:IBM Plex Sans,sans-serif"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" '
+            f'markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="{C["muted"]}"/></marker>'
+            f'</defs>{_cards}<path d="M1010 140 V172 H160 V142" fill="none" stroke="{C["muted"]}" stroke-width="1.4" '
+            f'stroke-dasharray="4 4" marker-end="url(#a)"/><text x="585" y="186" font-size="12" fill="{C["muted"]}" '
+            f'text-anchor="middle">teams search as they walk — every result feeds back into the map</text></svg>')
+
+with tab_method:
+    html(ui.section("How LostTrail thinks",
+                    "LostTrail is a model-based, utility-based AI agent. It keeps a probability map of where the person "
+                    "could be, updates it after every search, and chooses each team's next move by expected benefit. "
+                    "It only ever sees search results — never the person's true location."))
+    html(LOOP_SVG)
+    m1, m2 = st.columns(2, gap="large")
+    with m1:
+        html(ui.section("An empty search is still information",
+                        "A square with chance P(s) is searched; the team would spot the person with probability pd. "
+                        "Nothing is found."))
+        ps = st.slider("Chance the person is in the searched square", 0.01, 0.90, 0.20, 0.01)
+        pd_ = st.slider("Chance the search would spot them if they were there", 0.05, 0.95, 0.50, 0.05)
         denom = 1 - ps * pd_
-        post = ps * (1 - pd_) / denom
-        html(f'<div class="lt-calc">P(not found) = 1 − {ps:.2f} × {pd_:.2f} = <span class="hl">{denom:.3f}</span><br>'
-             f'P′(s) = {ps:.2f} × {1 - pd_:.2f} / {denom:.3f} = <span class="hl">{post:.3f}</span> (was {ps:.2f})<br>'
-             f'every other cell × 1 / {denom:.3f} = <span class="hl">× {1 / denom:.3f}</span></div>')
-        html(f'<div class="lt-label" style="margin-top:14px">Searched cell — before (grey) and after (amber)</div>'
-             f'<div class="lt-bar" style="height:12px"><span style="width:{ps * 100:.0f}%;background:{C["slate"]}"></span></div>'
-             f'<div class="lt-bar" style="height:12px;margin-top:-6px"><span style="width:{post * 100:.0f}%;'
-             f'background:{C["accent"]}"></span></div><div class="lt-note">Evidence moves probability out of the '
-             f'searched cell into the rest of the map. Because pd &lt; 1, the cell is never ruled out.</div>')
-
-    html(ui.section("Step 5 · Decision", "Utility = expected detection per minute",
-                    "Edit two candidate targets. The agent picks the higher utility, not the higher probability."))
-    u1, u2, u3 = st.columns([1, 1, 1.2], gap="large")
-    vals = {}
-    for col, name, d in ((u1, "A", (0.08, 0.5, 10.0)), (u2, "B", (0.12, 0.3, 30.0))):
-        with col:
-            html(f'<div class="lt-label" style="font-weight:700;color:{C["text"]}">Candidate {name}</div>')
-            p_ = st.number_input(f"P ({name})", 0.001, 1.0, d[0], 0.01, key=f"u_p{name}")
-            q_ = st.number_input(f"pd ({name})", 0.05, 0.95, d[1], 0.05, key=f"u_d{name}")
-            t_ = st.number_input(f"Travel minutes ({name})", 1.0, 300.0, d[2], 1.0, key=f"u_t{name}")
-            vals[name] = p_ * q_ / t_
-    with u3:
-        best = max(vals, key=vals.get)
+        html(f'<div class="lt-calc">new chance for that square = {ps:.2f} × {1 - pd_:.2f} / {denom:.3f} = '
+             f'<span class="hl">{ps * (1 - pd_) / denom:.3f}</span><br>every other square × '
+             f'<span class="hl">{1 / denom:.3f}</span></div>')
+        st.latex(r"P'(s)=\frac{P(s)(1-p_d)}{1-P(s)\,p_d}\qquad P'(c)=\frac{P(c)}{1-P(s)\,p_d}")
+    with m2:
+        html(ui.section("Close and likely beats far and likely",
+                        "Two candidate areas. LostTrail picks the higher expected detection per minute of walking."))
+        u = {}
+        for name, d in (("A", (0.08, 0.5, 10.0)), ("B", (0.12, 0.3, 30.0))):
+            cA, cB, cC = st.columns(3)
+            p_ = cA.number_input(f"Chance {name}", 0.001, 1.0, d[0], 0.01, key=f"mp{name}")
+            q_ = cB.number_input(f"Spot prob. {name}", 0.05, 0.95, d[1], 0.05, key=f"mq{name}")
+            t_ = cC.number_input(f"Walk min {name}", 1.0, 300.0, d[2], 1.0, key=f"mt{name}")
+            u[name] = p_ * q_ / t_
+        best = max(u, key=u.get)
+        html(f'<div class="lt-calc">A: {u["A"] * 6000:.2f} % per hour · B: {u["B"] * 6000:.2f} % per hour → '
+             f'send the team to <span class="hl">{best}</span></div>')
         st.latex(r"U=\frac{\sum_{x\in\text{path}}P(x)\,p_d(x)}{T_{A^*}(\text{path})}")
-        html(f'<div class="lt-calc">U(A) = {vals["A"] * 6000:.2f} %/h<br>U(B) = {vals["B"] * 6000:.2f} %/h<br>'
-             f'→ the agent chooses <span class="hl">{best}</span></div><div class="lt-note">In the full agent the sum '
-             f'runs over every cell on the A* path, because teams search as they walk.</div>')
-
-    html(ui.section("Steps 3–4 · Coordination and pathfinding", "Dijkstra finds candidates, A* plans the route"))
-    e1, e2 = st.columns(2, gap="large")
-    with e1:
-        st.markdown("**Expected-posterior coordination** — when planning for one team, cells on other teams' plans "
-                    "count only with the probability that will remain after they are searched:")
-        st.latex(r"\tilde P(x)=P(x)\,\bigl(1-p_d(x)\bigr)")
-        st.markdown("**Candidate shortlist** — one Dijkstra run gives the travel time T to all 2,500 cells; the agent "
-                    "keeps the top-K cells by P̃·pd **and** by P̃·pd / T, so nearby good cells are never overlooked.")
-        st.latex(r"\mathcal{C}=\operatorname{top}_K(\tilde P\,p_d)\;\cup\;\operatorname{top}_K(\tilde P\,p_d/T)")
-    with e2:
-        st.markdown("**A\\*** returns the fastest route to each candidate. Walking speed follows Tobler's hiking "
-                    "function; forest × 1.4, dense × 2.0, trails × 0.7, rivers + 10 min.")
-        st.latex(r"v=6\,e^{-3.5\,(\tan\theta+0.05)}\ \text{km/h}")
-        st.markdown("The heuristic never overestimates (admissible), so A\\* returns optimal routes:")
-        st.latex(r"h(n)=t_{\min}\bigl(\max(d_x,d_y)+(\sqrt2-1)\min(d_x,d_y)\bigr)")
-
-    html(ui.section("Detection and evidence", "How likely is one search to spot the person?"))
-    d1, d2 = st.columns([1, 1.3], gap="large")
-    with d1:
-        w = st.slider("Sweep width W in metres (open 160 · forest 70 · dense 35)", 10, 250, 70, 5)
-        st.latex(r"p_d=1-e^{-W L/A}\qquad POS=1-\prod_k\bigl(1-P_k(s_k)\,p_d(s_k)\bigr)")
-    with d2:
-        pdw = min(1 - math.exp(-w / 100), 0.95)
-        html(f'<div class="lt-calc">pd = 1 − exp(−{w} × 100 / 10 000) = <span class="hl">{pdw:.2f}</span><br>'
-             f'two passes: 1 − (1 − {pdw:.2f})² = <span class="hl">{1 - (1 - pdw) ** 2:.2f}</span></div>'
-             f'<div class="lt-note">Koopman\'s random-search formula with track length L = 100 m and cell area '
-             f'A = 10 000 m². pd is capped at 0.95.</div>')
+    with st.expander("The full model (for technical readers)"):
+        e1, e2 = st.columns(2, gap="large")
+        with e1:
+            st.markdown("**Starting map** — distance from the last-seen point (lognormal, per profile) times terrain "
+                        "preferences (trails, streams, steep ground):")
+            st.latex(r"P_0(c)=\tfrac{1}{Z}\,\frac{f(r_c)}{2\pi r_c}\,A(c)\,R(c)")
+            st.markdown("**Optional historical records** — blended with shrinkage so a few records cannot dominate:")
+            st.latex(r"P_0=(1-w)\,P_{\text{model}}+w\,P_{\text{hist}},\quad w=w_{\max}\frac{n}{n+20}")
+            st.markdown("**Detection** (Koopman), with sweep width W by vegetation:")
+            st.latex(r"p_d=1-e^{-WL/A}")
+        with e2:
+            st.markdown("**Team coordination** — cells another team will search count only with what will remain:")
+            st.latex(r"\tilde P(x)=P(x)\,(1-p_d(x))")
+            st.markdown("**Candidates** — one Dijkstra run gives walking time T to every cell:")
+            st.latex(r"\operatorname{top}_K(\tilde P p_d)\cup\operatorname{top}_K(\tilde P p_d/T)")
+            st.markdown("**Routes** — A* with Tobler's hiking speed and an admissible octile heuristic:")
+            st.latex(r"v=6e^{-3.5(\tan\theta+0.05)}\ \text{km/h},\quad h(n)=t_{\min}\,d_{\text{octile}}(n)")
+        st.markdown("**Map squares** are 500 m × 500 m; a square's percentage is the exact sum of the cell "
+                    "probabilities inside it. *High priority* squares are the fewest squares that together hold "
+                    "50 % of the probability; *medium* bring the total to 80 %.")

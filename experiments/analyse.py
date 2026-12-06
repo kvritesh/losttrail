@@ -158,6 +158,28 @@ def plot_sensitivity(sens):
     plt.close(fig)
 
 
+HIST_LABELS = {"history_10": "10 relevant records", "history_50": "50 relevant records",
+               "history_200": "200 relevant records", "misleading_50": "50 records, wrong population"}
+
+
+def plot_history(hist, tests):
+    fig, ax = plt.subplots(figsize=(8, 3.4))
+    y = np.arange(len(tests))
+    gains = np.array([-t["success_diff"] for t in tests]) * 100
+    cis = np.array([[-t["success_diff_ci"][1], -t["success_diff_ci"][0]] for t in tests]) * 100
+    ax.barh(y, gains, color=["#F2A33A" if lo > 0 or hi < 0 else "#64748B" for lo, hi in cis])
+    ax.errorbar(gains, y, xerr=[gains - cis[:, 0], cis[:, 1] - gains], fmt="none", ecolor="white", capsize=4)
+    ax.axvline(0, color="#94A3B8", lw=1)
+    ax.set_yticks(y, [HIST_LABELS[t["b"]] for t in tests])
+    ax.invert_yaxis()
+    ax.set_xlabel("Change in success rate vs model-only prior (percentage points, 95 % CI)")
+    ax.set_title("Historical-records prior under model mismatch (simulation study)", fontweight="bold")
+    ax.grid(alpha=0.15, axis="x")
+    fig.tight_layout()
+    fig.savefig(FIG / "history.png", dpi=150)
+    plt.close(fig)
+
+
 def main():
     rng = np.random.default_rng(0)
     _style()
@@ -208,6 +230,23 @@ def main():
         for (f, lv), row in tab.iterrows():
             lines.append(f"| {FACTOR_LABELS[f]} | {lv:g} | {row['bayesian']:.0%} | {row['expanding_square']:.0%} | "
                          f"{row['lawnmower']:.0%} |")
+
+    if (RESULTS / "history.csv").exists():
+        hist = add_score(pd.read_csv(RESULTS / "history.csv"))
+        variants = ["history_10", "history_50", "history_200", "misleading_50"]
+        tests = [compare(hist, "model_only", v, rng) for v in variants]
+        weights = hist.groupby("variant").history_weight.mean().round(4).to_dict()
+        summary["history"] = {"variants": describe(hist), "tests": tests, "mean_weight": weights,
+                              "n": int(hist.scenario.nunique()), "mismatch": float(hist.mismatch.iloc[0])}
+        plot_history(hist, tests)
+        lines += ["", "| Historical-prior variant (mismatch +30 %) | Found | AUC | Gain vs model only (95 % CI) | weight w |",
+                  "|---|---|---|---|---|"]
+        d = summary["history"]["variants"]
+        lines.append(f"| Model only | {d['model_only']['success_rate']:.1%} | {d['model_only']['auc']:.3f} | — | 0 |")
+        for t in tests:
+            lo, hi = t["success_diff_ci"]
+            lines.append(f"| {HIST_LABELS[t['b']]} | {d[t['b']]['success_rate']:.1%} | {d[t['b']]['auc']:.3f} | "
+                         f"{-t['success_diff']:+.1%} ({-hi:+.1%}, {-lo:+.1%}) | {weights[t['b']]:.2f} |")
 
     (RESULTS / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     (RESULTS / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

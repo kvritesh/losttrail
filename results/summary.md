@@ -35,3 +35,11 @@
 | Number of search teams | 2 | 29% | 21% | 6% |
 | Number of search teams | 3 | 36% | 23% | 10% |
 | Number of search teams | 4 | 48% | 26% | 11% |
+
+| Historical-prior variant (mismatch +30 %) | Found | AUC | Gain vs model only (95 % CI) | weight w |
+|---|---|---|---|---|
+| Model only | 34.0% | 0.192 | — | 0 |
+| 10 relevant records | 32.3% | 0.194 | -1.7% (-4.3%, +1.0%) | 0.17 |
+| 50 relevant records | 33.0% | 0.200 | -1.0% (-4.0%, +2.0%) | 0.36 |
+| 200 relevant records | 30.3% | 0.181 | -3.7% (-6.7%, -1.0%) | 0.45 |
+| 50 records, wrong population | 31.7% | 0.188 | -2.3% (-6.0%, +1.3%) | 0.36 |

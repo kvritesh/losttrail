@@ -8,7 +8,7 @@ cliffs. Three teams share one belief and coordinate through expected-posterior d
 
 The full project report is in [`report/LostTrail_Report.pdf`](report/LostTrail_Report.pdf).
 
-![Live mission](screenshots/03_mission_end_truth.png)
+![LostTrail search screen](screenshots/02_search_1h.png)
 
 ## Headline results
 
@@ -75,9 +75,10 @@ pip install -r requirements.txt
 | Task | Command |
 |---|---|
 | Launch the dashboard (http://localhost:8501) | `streamlit run app.py` |
-| Run the 39 tests | `python -m pytest -q` |
+| Run the 48 tests | `python -m pytest -q` |
 | Re-run all experiments (~9 min with 24 processes) | `python -m experiments.run_experiments` |
-| Only one suite | `python -m experiments.run_experiments --suite main` (`ablation`, `sensitivity`, `dev`) |
+| Only one suite | `python -m experiments.run_experiments --suite main` (`ablation`, `sensitivity`, `history`, `dev`) |
+| Calibration of the starting map | `python -m experiments.calibration` |
 | Recompute statistics and figures | `python -m experiments.analyse` |
 | Rebuild the PDF report | `python scripts/build_report.py` |
 | Recapture screenshots (dashboard on port 8517) | `python scripts/capture_screenshots.py` |
@@ -85,50 +86,77 @@ pip install -r requirements.txt
 Pre-computed results are included in `results/`, so the dashboard's Experiments tab works straight after cloning.
 The report and screenshot scripts additionally need `pip install markdown playwright` and Microsoft Edge.
 
-## Dashboard — SAR planning console
+## Using LostTrail
 
-A map-first operations console built with Streamlit and Plotly (dark theme, Inter + JetBrains Mono, one amber accent
-reserved for the agent):
+LostTrail opens on a single screen: a terrain map and a short briefing. Everything technical is one click away,
+not in the way.
 
-* **Live mission** — one large operational map: hillshaded terrain with the Bayesian belief overlaid
-  (power-scaled so concentrations stand out), 50 % / 90 % probability-containment contours, numbered team markers,
-  walked paths and dashed lines to each team's current target. Switch to a pure terrain layer to see searched
-  ground. Playback controls (Play / Pause, Step, +30 min, Run to end) run as a Streamlit fragment, so only the
-  console re-renders. A right-hand rail shows mission status and clock, probability of success, containment areas,
-  entropy, a **Why this decision?** inspector (candidates in readable units — P %, pd, walking minutes, utility in
-  % per hour, with comparison bars) and team tasking with ETAs.
-* **Head-to-head** — the Bayesian agent and a baseline on the same scenario, with a factual verdict line, mirrored
-  maps and an overlaid probability-of-success timeline.
-* **Experiments** — interactive charts computed from the saved results: detection curves, a forest plot of paired
-  differences with bootstrap 95 % CIs, the ablation study, sensitivity small multiples and a profile breakdown.
-* **How it works** — architecture diagram, PEAS, and interactive calculators for the Bayes update, the utility rule
-  and the detection formula.
+* **The map** is divided into 500 m squares with map-style grid references (A–J, 1–10). Each square shows the
+  model's probability that the person is there — the exact sum of the Bayesian belief over the square, so all
+  squares add up to 100 %. **Red** squares are the fewest squares that together hold 50 % of the probability;
+  **amber** squares bring the total to 80 %. Hover or click a square to see its chance, distance and direction from
+  the last-seen point, how much of it has been searched and how its chance has changed.
+* **The briefing** says, in one sentence, where the person most likely is and how sure we are; lists where each
+  team is going and how long the walk is; and, after every advance, explains **what changed** ("square F8 dropped
+  to 2.0 %; unsearched squares such as F5 gained").
+* **Three inputs:** who is missing (child / hiker / elderly), how many teams are available, and the last-seen
+  square (click any square → *Mark as the last-seen location*).
+* **Three actions:** Start / Pause, +30 min, Restart.
+* **Settings** (top right) holds everything else: detailed 100 m probability view, historical incident records,
+  search time, planning method (LostTrail vs fixed patterns), model mismatch, scenario number and a demo-only
+  "show the person's true location".
+* **Evidence** shows whether it works (held-out experiments, ablation, sensitivity, historical-records study, and a
+  side-by-side run on the current scenario). **Method** explains the reasoning with two interactive examples.
 
 | | |
 |---|---|
-| ![Mid-mission](screenshots/02_mission_1h.png) | ![Head to head](screenshots/05_head_to_head.png) |
-| ![Experiments](screenshots/06_experiments.png) | ![How it works](screenshots/07_how_it_works.png) |
+| ![Selected square](screenshots/03_square_selected.png) | ![Settings with historical records](screenshots/05_settings_history.png) |
+| ![Evidence](screenshots/06_evidence.png) | ![Method](screenshots/07_method.png) |
+
+## Historical incident records
+
+We looked for public records of previous incidents with both the last-seen point and the found location
+(details and sources in [`docs/historical_data.md`](docs/historical_data.md)):
+
+* **ISRID** (the international lost-person database) is not publicly downloadable.
+* **New York State** publishes [Forest Ranger search-and-rescue missions](https://data.ny.gov/d/u6hu-h7p5)
+  (6,779 incidents, 2012–2025) with found coordinates — but the last-seen point only as a place name, so distance
+  travelled cannot be computed. In that data 28 % of subjects were found outside the planned search area.
+
+LostTrail's terrain is synthetic, so no real records apply to it. The layer therefore accepts a team's own CSV
+(`data/incidents/TEMPLATE.csv`), ships with a **clearly labelled synthetic demo set**, and is **off by default**.
+Records shape the starting map through a shrinkage-weighted mixture, `P0 = (1 − w)·P_model + w·P_hist`,
+`w = w_max · n/(n+20)`, so a few records cannot dominate.
+
+In a simulation study (300 held-out scenarios, person behaving differently from the model), relevant records made
+the starting map better calibrated (person inside the red squares 47 % vs 40 % of the time; ideal 50 %) but did
+**not** help teams find people sooner (200 records: −3.7 pp, 95 % CI −6.7 to −1.0). A more accurate map is not
+automatically a better plan when only three teams have eight hours.
 
 ## Project structure
 
 ```
-losttrail/        config, terrain, pathfinding (A*, Dijkstra), belief (prior, Bayes), agents, simulation
+losttrail/        config, terrain, pathfinding (A*, Dijkstra), belief (prior, Bayes), agents, simulation,
+                  regions (500 m squares, priority classes), history (historical-records prior)
 experiments/      run_experiments.py (parallel paired suites), analyse.py (statistics, bootstrap CIs, figures)
 results/          raw per-episode CSVs (incl. dev tuning runs), summary.json/.md, run_meta.json, figures/
-tests/            39 pytest tests (agent, statistics, UI helpers)
+tests/            48 pytest tests (agent, statistics, segments, historical prior, UI helpers)
 app.py            Streamlit console (tabs and layout)
-ui/               theme tokens + CSS, HTML components, Plotly figures
+ui/               theme tokens + CSS, plain-language components, map and evidence figures
+data/incidents/   import template and the synthetic demonstration records
 scripts/          screenshot capture, PDF report builder
 report/           LostTrail_Report.pdf and its Markdown source
-docs/             viva_notes.md
+docs/             viva_notes.md, historical_data.md
 screenshots/      dashboard screenshots
 ```
 
 ## Assumptions and limitations
 
 Stationary person; no false positives; detection independent between passes; map known perfectly; person always
-inside the 5 km area; synthetic terrain; profile parameters illustrative (inspired by Koester's lost-person
-behaviour research, not exact ISRID figures). See §8 of the report.
+inside the 5 km area (in real NYS data 28 % were found outside the planned search area); synthetic terrain; profile
+parameters illustrative (inspired by Koester's lost-person behaviour research, not exact ISRID figures). The
+distance model gives the last-seen square itself a low chance (people rarely stay exactly where they were last seen);
+real deployments would add an explicit "stayed put" probability. See §8 of the report.
 
 ## References
 

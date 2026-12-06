@@ -1,0 +1,2 @@
+incident_id,date,profile,lkp_lat,lkp_lon,found_lat,found_lon,distance_km,source,verified,notes
+EXAMPLE-001,2024-07-14,hiker,,,,,1.8,Name of agency or report (URL),true,"Fill either the four coordinates or distance_km"
