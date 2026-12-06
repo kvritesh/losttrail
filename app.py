@@ -23,7 +23,7 @@ from losttrail.regions import ref, segment_center, segment_of
 from losttrail.simulation import Simulation, make_scenario
 from ui import components as ui
 from ui import figures as figs
-from ui.terrain_view import terrain_view
+from ui.terrain_view import panel_state, terrain_view
 from ui.theme import C, CSS, NAMES, PLOT_CONFIG, STRATEGY_COLORS
 
 st.set_page_config(page_title="LostTrail", page_icon="🧭", layout="wide", initial_sidebar_state="collapsed")
@@ -105,9 +105,12 @@ def _random_seed():
 
 
 # ------------------------------------------------------------------ header and settings
-html(ui.brand())
-with st.container(key="settingsbox"):
-    settings = st.popover("Settings", icon=":material/tune:")
+PAGES = ["Search", "Evidence", "Past incidents", "Method"]
+with st.container(key="topbar"):
+    tb1, tb2, tb3 = st.columns([1.15, 6, 1.05], vertical_alignment="center")
+    tb1.markdown('<div class="lt-word">LostTrail</div>', unsafe_allow_html=True)
+    page = tb2.radio("Navigation", PAGES, horizontal=True, label_visibility="collapsed", key="page")
+    settings = tb3.popover("Settings", icon=":material/tune:", use_container_width=True)
 with settings:
     st.markdown("**Map**")
     st.radio("Map view", ["3d", "priority", "detailed"], key="map_style",
@@ -139,16 +142,62 @@ with settings:
     c2.button("", icon=":material/casino:", on_click=_random_seed, help="Random scenario", use_container_width=True)
     st.toggle("Show the person's true location (demo only)", key="reveal")
 
-tab_search, tab_evidence, tab_records, tab_method = st.tabs(["Search", "Evidence", "Past incidents", "Method"])
 
 # ------------------------------------------------------------------ search
-with tab_search:
+if page == "Search":
     @st.fragment(run_every=0.6 if ss.playing else None)
     def search_view():
         if ss.profile is None:
             ss.profile = "hiker"
         if ss.teams is None:
             ss.teams = 3
+        if ss.map_style == "3d" and not ss.get("map3d_failed"):
+            # ---- the Search screen is one component: it sends user actions, Python owns all state and logic
+            val = ss.get("search_ui") or {}
+            if val.get("error"):
+                ss.map3d_failed = True
+                st.rerun()
+            act = {}
+            if val.get("nonce") and val.get("nonce") != ss.get("ui_nonce"):
+                ss.ui_nonce, act = val["nonce"], val     # each action is handled exactly once
+            kind = act.get("action")
+            if kind == "set_profile" and act.get("value") in PROFILES:
+                ss.profile = act["value"]
+            elif kind == "set_teams" and act.get("value") in (1, 2, 3, 4):
+                ss.teams = int(act["value"])
+            elif kind == "mark_lkp" and ss.get("selected_cell"):
+                ss.lkp_override, ss.selected_cell = segment_center(segment_of(ss.selected_cell)), None
+            elif kind == "reset_lkp":
+                ss.lkp_override = None
+            elif kind == "restart":
+                ss.pop("mission_key", None)
+                ss.selected_cell = None
+            sim = get_mission()
+            if kind == "toggle_play" and not sim.done:
+                if not ss.playing:
+                    ss.snap = ui.snapshot(sim)
+                ss.playing = not ss.playing
+                st.rerun()
+            if kind == "advance" and not sim.done:
+                ss.snap = ui.snapshot(sim)
+                sim.run_until(sim.t + 30)
+            elif kind == "select":
+                ss.selected_cell = (int(act["r"]), int(act["c"]))
+            elif ss.playing:
+                sim.run_until(sim.t + 5)
+            if ss.playing and sim.done:
+                ss.playing = False
+                st.rerun()
+            cell = ss.get("selected_cell")
+            hsum, label, mode = ss.hist
+            hist_html = ui.history_note(hsum, label, mode, waiting_for_file=mode == "upload" and ss.get("hist_file") is None)
+            if ss.get("hist_error"):
+                hist_html = (f'<div class="lt-callout warn">Could not read {label}: {ss.hist_error}. Using the behaviour '
+                             f'model only.</div>') + hist_html
+            terrain_view(sim, segment_of(cell) if cell else None, ss.reveal, key="search_ui",
+                         panel=panel_state(sim, ss.profile, ss.teams, ss.playing, ss.lkp_override is not None,
+                                           cell, ss.snap, hist_html))
+            return
         sim = get_mission()
         if ss.playing:
             sim.run_until(sim.t + 5)
@@ -255,7 +304,7 @@ with tab_search:
     search_view()
 
 # ------------------------------------------------------------------ evidence
-with tab_evidence:
+if page == "Evidence":
     data = load_results()
     if data is None:
         st.info("No experiment results yet. Run `python -m experiments.run_experiments` and "
@@ -377,7 +426,7 @@ def records_summary():
         return None
 
 
-with tab_records:
+if page == "Past incidents":
     rs = records_summary()
     if rs is None:
         st.info("The public records snapshot (data/public/) could not be read.")
@@ -435,7 +484,7 @@ LOOP_SVG = (f'<svg viewBox="0 0 1160 222" width="100%" role="img" aria-label="Ho
             f'<text x="585" y="218" font-size="12" fill="{C["muted"]}" text-anchor="middle">teams search as they walk — '
             f'every result feeds back into the map</text></svg>')
 
-with tab_method:
+if page == "Method":
     html(ui.section("How LostTrail works",
                     "LostTrail keeps a map of where the missing person could be, learns from every search, and tells "
                     "each team where to look next. It only ever sees search results — never the person’s true "

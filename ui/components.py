@@ -28,10 +28,10 @@ def fmt_rate(u_per_min):
 
 
 def fmt_minutes(m):
-    m = float(m)
+    m = int(round(float(m)))
     if m < 60:
-        return f"{m:.0f} min"
-    return f"{int(m // 60)} h {int(round(m % 60)):02d} min"
+        return f"{m} min"
+    return f"{m // 60} h {m % 60:02d} min"
 
 
 def _md(html):

@@ -16,7 +16,7 @@ expanding-square search and 11.7 % for a lawnmower sweep; both differences have 
 | Model mismatch (B) | 34.0 % vs 19.7 % vs 9.3 % |
 | 1 → 4 teams | Bayesian 20 % → 48 %; expanding square 17 % → 26 % |
 | Ablation | no travel cost −11.0 pp (significant); prob-only shortlist −4.3 pp (significant); prior / detection model / coordination variant: no significant change |
-| Tests | 56 passing |
+| Tests | 58 passing (plus 27 scripted browser checks) |
 
 ## Equations to write on the board
 | | |
@@ -111,16 +111,20 @@ objects, and a test fails if agent code references the hidden location.
 O(E log V) with V = 2,500 and E ≈ 18,000. An episode takes about 1 second.
 
 ## Demo script (3 minutes)
-1. **Search** tab, 3D terrain: "Red is the smallest area holding half the probability; amber holds the next 30 %."
-   Rotate once (drag) and zoom (scroll) to show ridges, valleys, forest and the river.
-2. Hover a red slope: the tooltip gives the square's exact chance. Click it, and the panel shows probability,
-   distance from the last-seen point, search coverage and change since the start.
-3. Press **+30 min** twice. Searched ground turns grey-blue, the overlay retreats from it, and *What changed*
-   explains why. Read one assignment: "to F8, 2.8 % chance, 57 min walk", which is chance traded against walking time.
-4. **Settings**: switch the map view to 2D to show the exact square percentages. Turn on the synthetic demo records
+1. **Search** page, 3D terrain: "Red is the smallest area holding half the probability; amber holds the next 30 %."
+   Rotate once (drag) and zoom (scroll) to show ridges, valleys, forest and the river. On the panel, point at the
+   status strip (status, clock, mission) and *Where the probability is* (how much area holds 50 / 30 / 20 %).
+2. Read *Next* at the start: "Team 1 → F8, 2.8 %, 57 min" — chance traded against walking time.
+3. Hover a red slope: the tooltip gives the square's exact chance. Click it: *Selected square* shows its chance,
+   priority, distance and direction from the last-seen point, coverage and change since the start.
+4. Press **+30 min** twice. Searched ground is hatched, the overlay retreats from it, *Searched* and *Chance found
+   by now* rise. Open *Details* to show *what changed* and why unsearched squares gained.
+5. Pencil → change the profile or number of teams (the search restarts); *Mark as the last-seen location* moves the
+   starting point, and the pencil offers the way back.
+6. **Settings**: switch the map view to 2D to show the exact square percentages. Turn on the synthetic demo records
    and point at the warning that they are not real.
-5. **Evidence**: the bars that are all clear of zero, the ablation, and "can past incidents help?".
-6. **Method**: move the Bayes slider.
+7. **Evidence**: the bars that are all clear of zero, the ablation, and "can past incidents help?".
+8. **Method**: move the Bayes slider.
 
 **Where are the equations and the full results in the app?** Evidence and Method each end with a collapsed
 *Technical reference*: benchmark with confidence intervals, ablation, sensitivity, the historical-records study,
@@ -140,11 +144,34 @@ is amber. It is evaluated per pixel in the shader and mixed in before lighting, 
 **Why no weather?** The map is synthetic. Live weather would be attached to a place that does not exist, and
 simulated weather would add fiction that changes nothing in the model.
 
-**What is the Past incidents tab?** Real NYS Forest Ranger missions (6,779, 2012–2025, open data), shown as
+**What is the Past incidents page?** Real NYS Forest Ranger missions (6,779, 2012–2025, open data), shown as
 context: 28 % of people were found outside the planned search area. The agent does not use them.
 
 **Why does it stay fast?** It renders only when the camera moves or the data changes, shadows are computed once per
 scenario, and trees are instanced.
+
+## Questions on the final interface
+
+**How does the 3D screen talk to Python?** The Search screen is one custom Streamlit component (HTML, JavaScript and
+three.js, no build step). A button press, mission edit or map click sends a small message such as
+`{"action": "advance", "nonce": …}`. Python handles each nonce exactly once, updates the simulation and sends back
+the terrain data plus a panel state computed from the model (`panel_state()` in `ui/terrain_view.py`).
+
+**Does the JavaScript compute any probabilities?** No. Every number in the panel — the 50/30/20 % areas, ground
+searched, chance found, next action, team assignments, the selected square — comes from Python. A unit test checks
+that the panel state matches the model's belief, containment areas and team plans.
+
+**Why build a custom component instead of using Streamlit widgets?** Presentation only: the map and the briefing
+update together, the map fills the window, and the mission controls stay fixed. The agent, the Bayesian
+calculations and the experiments were not changed.
+
+**What if there is no internet or no WebGL?** The component reports the failure and the app switches to the 2D map
+with a notice; the 2D view has the same inputs, actions and information. This was tested by blocking the 3D
+library's CDN in the browser.
+
+**How did you test the interface?** 58 pytest tests (including the panel state and the presence of every Search
+action), plus `scripts/check_ui.py`: 27 scripted browser checks of every Search action, navigation, the 2D views,
+the automatic fallback, window sizes from 1280 × 720 to 1920 × 1080 and browser console errors.
 
 
 **Why squares and not the raw heatmap?** People plan searches in segments. Each square's value is the exact sum of

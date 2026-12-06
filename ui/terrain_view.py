@@ -13,7 +13,12 @@ import streamlit.components.v1 as components
 from losttrail.belief import containment_map
 from losttrail.regions import SEG, ref, segment_probs
 
-from .figures import searched_mask
+from losttrail.belief import containment_area_km2
+from losttrail.pathfinding import step_cost
+from losttrail.regions import segment_of
+
+from .components import STATUS, elapsed, technical_details, what_changed
+from .figures import searched_mask, segment_table
 
 _component = components.declare_component("losttrail_terrain3d", path=str(Path(__file__).parent / "terrain3d"))
 
@@ -74,7 +79,61 @@ def terrain_args(sim, selected=None, reveal=False, height=700):
     }
 
 
-def terrain_view(sim, selected=None, reveal=False, key="terrain3d", height=700):
-    """Render the 3D view. Returns the component value: {"r", "c", "nonce"} after a click, {"error", ...} if the
-    browser cannot show 3D, or None."""
-    return _component(**terrain_args(sim, selected, reveal, height), key=key, default=None)
+def team_rows(sim):
+    """Each team's current assignment from the agent's plan: destination square, its chance and the walking time."""
+    t, seg_p, rows = sim.scenario.terrain, segment_probs(sim.agent.belief.p), []
+    for i, pos in enumerate(sim.agent.pos):
+        target, path = sim.agent.targets[i], sim.agent.paths[i]
+        if sim.done or not sim.active[i]:
+            rows.append({"n": i + 1, "state": "stood down"})
+            continue
+        if target is None or not path:
+            rows.append({"n": i + 1, "state": "re-planning"})
+            continue
+        eta, prev = 0.0, pos
+        for cell in path:
+            eta += step_cost(t, prev, cell)
+            prev = cell
+        seg = segment_of(target)
+        rows.append({"n": i + 1, "state": "assigned", "ref": ref(*seg), "p": float(seg_p[seg]), "eta": float(eta)})
+    return rows
+
+
+def panel_state(sim, profile, teams, playing=False, lkp_moved=False, selected_cell=None, snap=None, history_html=""):
+    """Everything the briefing panel shows, computed here from the simulation (the browser only lays it out)."""
+    t, p = sim.scenario.terrain, sim.agent.belief.p
+    km = sim.cfg.cell_m / 1000
+    label, color = STATUS[sim.outcome]
+    reach = float(t.reachable.sum() * km ** 2)
+    a50, a80 = float(containment_area_km2(p, 0.5, km)), float(containment_area_km2(p, 0.8, km))
+    rows = team_rows(sim)
+    assigned = [r for r in rows if r["state"] == "assigned"]
+    selected = None
+    if selected_cell:
+        seg = segment_of(selected_cell)
+        sq = {(r["r"], r["c"]): r for r in segment_table(sim)}[seg]
+        cum = float(containment_map(p)[selected_cell])
+        selected = {"ref": sq["ref"], "p": sq["p"], "p0": sq["p0"], "cls": ["Low", "Medium", "High"][sq["cls"]],
+                    "dist": sq["dist_km"], "dir": sq["dir"], "searched": sq["searched"], "forest": sq["forest"],
+                    "spot": "red" if cum <= 0.5 else "amber" if cum <= 0.8 else "outside",
+                    "is_lkp": seg == segment_of(t.lkp)}
+    found = None
+    if sim.outcome == "FOUND":
+        f = (sim.trace[-1]["r"], sim.trace[-1]["c"])
+        found = {"ref": ref(*segment_of(f)), "t": float(sim.found_time)}
+    return {"status": label, "status_color": color, "elapsed": float(elapsed(sim)), "t_max": float(sim.cfg.t_max),
+            "profile": str(profile), "teams": int(teams), "lkp_ref": ref(*segment_of(t.lkp)),
+            "lkp_moved": bool(lkp_moved), "playing": bool(playing), "done": bool(sim.done),
+            "started": len(sim.trace) > 1, "found": found, "time_up": sim.outcome == "TIME_EXHAUSTED",
+            "prob": {"a50": a50, "a30": max(0.0, a80 - a50), "a20": max(0.0, reach - a80), "reach": reach},
+            "coverage": {"searched": len({(s["r"], s["c"]) for s in sim.trace}) * km ** 2, "reach": reach,
+                         "pos": float(sim.agent.belief.pos_cum)},
+            "next": min(assigned, key=lambda r: r["eta"]) if assigned and not sim.done else None,
+            "is_bayes": sim.agent.name == "bayesian", "team_rows": rows, "selected": selected,
+            "change_html": what_changed(snap, sim), "tech_html": technical_details(sim), "history_html": history_html}
+
+
+def terrain_view(sim, selected=None, reveal=False, key="terrain3d", height=700, panel=None):
+    """Render the Search screen component (3D map + briefing panel). Returns its value: {"action", ..., "nonce"} after a
+    user action, {"error", ...} if the browser cannot show 3D, or None."""
+    return _component(**terrain_args(sim, selected, reveal, height), panel=panel, key=key, default=None)

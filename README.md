@@ -75,21 +75,24 @@ pip install -r requirements.txt
 | Task | Command |
 |---|---|
 | Launch the dashboard (http://localhost:8501) | `streamlit run app.py` |
-| Run the 56 tests | `python -m pytest -q` |
+| Run the 58 tests | `python -m pytest -q` |
 | Re-run all experiments (~9 min with 24 processes) | `python -m experiments.run_experiments` |
 | Only one suite | `python -m experiments.run_experiments --suite main` (`ablation`, `sensitivity`, `history`, `dev`) |
 | Calibration of the starting map | `python -m experiments.calibration` |
 | Recompute statistics and figures | `python -m experiments.analyse` |
 | Rebuild the PDF report | `python scripts/build_report.py` |
 | Recapture screenshots (dashboard on port 8517) | `python scripts/capture_screenshots.py` |
+| Scripted browser checks: every Search action, 2D fallback, window sizes, console errors (dashboard on port 8517) | `python scripts/check_ui.py` |
 
-Pre-computed results are included in `results/`, so the Evidence tab works straight after cloning. The 3D view
+Pre-computed results are included in `results/`, so the Evidence page works straight after cloning. The 3D view
 loads three.js from the jsDelivr CDN, so it needs internet access; without it the app shows the 2D map.
-The report and screenshot scripts additionally need `pip install markdown playwright` and Microsoft Edge.
+The report, screenshot and browser-check scripts additionally need `pip install markdown playwright` and Microsoft
+Edge; start the dashboard for them with `streamlit run app.py --server.port 8517`.
 
 ## Using LostTrail
 
-LostTrail opens on a single screen: a terrain map and a short briefing. Everything technical is one click away,
+LostTrail opens on a single screen: a terrain map and a briefing panel, under a slim top bar with the four pages
+(**Search**, **Evidence**, **Past incidents**, **Method**) and **Settings**. Everything technical is one click away,
 not in the way.
 
 * **The 3D terrain map** shows the mountains, valleys, forests, streams and trails the teams actually search —
@@ -104,15 +107,22 @@ not in the way.
 * **The 2D map** (Settings → Map view) shows the same belief as 500 m squares, each labelled with the exact sum of
   the belief inside it. It also works offline and on computers without 3D graphics; the app switches to it
   automatically if the 3D view cannot start.
-* **The briefing** says, in one sentence, where the person most likely is and how sure we are; lists where each
-  team is going and how long the walk is; and, after every advance, explains **what changed** ("square F8 dropped
-  to 2.0 %; unsearched squares such as F5 gained").
-* **The side panel** is ordered by what a coordinator needs: *Situation* (who, how many teams, last seen), *Search
-  progress* (time, likely area, ground searched, chance found so far), a one-sentence *Recommendation* taken from
-  the agent's current plan, the three actions, *Teams*, and the *Selected square*.
+* **The briefing panel** beside the 3D map is ordered by what a coordinator needs:
+  * a status strip — mission status, the search clock (elapsed / available time, with a progress line) and the
+    mission (who, how many teams, last-seen square), edited with the pencil;
+  * **Where the probability is** — how much area holds 50 %, the next 30 % and the remaining 20 % of the
+    probability, how much ground has been searched, and the chance the person would have been found by now;
+  * **Next** — the agent's next recommended action (which team, which square, its chance and walking time);
+  * **Teams** — each team's current assignment, or whether it is re-planning or stood down;
+  * **Selected square** — its chance, priority, distance and direction from the last-seen point, how much has been
+    searched, how its chance changed since the start, and *Mark as the last-seen location*;
+  * **Details** (collapsed) — what changed in the last update ("square C6 dropped to 1.4 %; unsearched squares such
+    as D7 gained") and the technical details of the current state;
+  * fixed mission controls at the bottom: **Start search / Pause / Continue**, **+30 min** and **Restart**.
 * **Three inputs:** who is missing (child / hiker / elderly), how many teams are available, and the last-seen
-  square (click any square → *Mark as the last-seen location*).
-* **Three actions:** Start / Pause, +30 min, Restart.
+  square (click any square → *Mark as the last-seen location*; the pencil offers a link back to the reported one).
+* **Three actions:** Start / Pause, +30 min, Restart. In the 2D view the same inputs and actions are ordinary
+  Streamlit controls in a side panel with the same information.
 * **Settings** (top right) holds everything else: detailed 100 m probability view, historical incident records,
   search time, planning method (LostTrail vs fixed patterns), model mismatch, scenario number and a demo-only
   "show the person's true location".
@@ -121,7 +131,7 @@ not in the way.
   context for planners — the agent does not use these records — with source, retrieval date and limitations shown.
 * **Evidence** and **Method** open with a short plain-language view; the full academic material (confidence
   intervals, ablation, sensitivity, the historical-records study, equations, interactive examples and assumptions)
-  sits in a collapsed **Technical reference** on each tab, so nothing is lost for evaluators.
+  sits in a collapsed **Technical reference** on each page, so nothing is lost for evaluators.
 * **Evidence** shows whether it works (held-out experiments, ablation, sensitivity, historical-records study, and a
   side-by-side run on the current scenario). **Method** explains the reasoning with two interactive examples.
 
@@ -130,6 +140,16 @@ not in the way.
 | ![Selected square](screenshots/03_square_selected.png) | ![2D map](screenshots/08_map_2d.png) |
 | ![Past incidents](screenshots/09_past_incidents.png) | ![Evidence](screenshots/06_evidence.png) |
 | ![Method](screenshots/07_method.png) | ![Technical reference](screenshots/10_technical_reference.png) |
+
+### How the app is built
+
+Python owns all state and all logic. The Search screen in 3D mode is **one custom Streamlit component**
+(`ui/terrain3d/index.html`, plain JavaScript and three.js, no build step) that draws both the map and the briefing
+panel. When the user clicks a button, edits the mission or selects a square, the component sends a small message
+such as `{"action": "advance", "nonce": …}`; the nonce makes Python handle each action exactly once. Python then
+updates the simulation and sends back the terrain data and a panel state computed from the model
+(`panel_state()` in `ui/terrain_view.py`) — the component never computes probabilities itself. The 2D map, the
+automatic fallback and the Evidence, Past incidents and Method pages are ordinary Streamlit.
 
 ### About the 3D terrain
 
@@ -176,13 +196,14 @@ losttrail/        config, terrain, pathfinding (A*, Dijkstra), belief (prior, Ba
                   regions (500 m squares, priority classes), history (historical-records prior)
 experiments/      run_experiments.py (parallel paired suites), analyse.py (statistics, bootstrap CIs, figures)
 results/          raw per-episode CSVs (incl. dev tuning runs), summary.json/.md, run_meta.json, figures/
-tests/            56 pytest tests (agent, statistics, segments, historical prior, UI helpers)
-app.py            Streamlit console (tabs and layout)
+tests/            58 pytest tests (agent, statistics, segments, historical prior, UI helpers, panel state)
+app.py            Streamlit app: top bar, pages, the Search screen's action handling, 2D view
 ui/               theme tokens + CSS, plain-language components, 2D map and evidence figures,
-                  terrain3d/ (Three.js 3D terrain component, no build step) and terrain_view.py (its data)
+                  terrain3d/ (the Search screen component: 3D map + briefing panel, no build step) and
+                  terrain_view.py (the data and panel state sent to it)
 data/incidents/   import template and the synthetic demonstration records
 data/public/      snapshot of the NYS DEC search-and-rescue open dataset + SOURCE.md (provenance, limitations)
-scripts/          screenshot capture, PDF report builder
+scripts/          screenshot capture, scripted browser checks (check_ui.py), PDF report builder
 report/           LostTrail_Report.pdf and its Markdown source
 docs/             viva_notes.md, historical_data.md
 screenshots/      dashboard screenshots

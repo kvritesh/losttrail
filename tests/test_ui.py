@@ -237,3 +237,34 @@ def test_trace_paths_cover_rivers_and_trails():
         covered = {tuple(c) for p in paths for c in p}
         assert covered >= {tuple(x) for x in np.argwhere(mask).tolist()}
         assert all(max(abs(a[0] - b[0]), abs(a[1] - b[1])) == 1 for p in paths for a, b in zip(p, p[1:]))
+
+
+
+# ---------- Search component: panel data comes from the simulation ----------
+
+def test_panel_state_is_derived_from_the_model(sim):
+    from ui.terrain_view import panel_state, team_rows
+    km = sim.cfg.cell_m / 1000
+    cell = (27, 22)
+    ps = panel_state(sim, "hiker", 3, selected_cell=cell)
+    reach = sim.scenario.terrain.reachable.sum() * km ** 2
+    pr = ps["prob"]
+    assert pr["reach"] == pytest.approx(reach)
+    assert pr["a50"] + pr["a30"] + pr["a20"] == pytest.approx(reach, abs=0.02)
+    assert pr["a50"] == pytest.approx(containment_area_km2(sim.agent.belief.p, 0.5, km))
+    assert ps["coverage"]["pos"] == pytest.approx(sim.agent.belief.pos_cum)
+    rows = team_rows(sim)
+    assert len(rows) == len(sim.agent.pos) == len(ps["team_rows"])
+    assigned = [r for r in rows if r["state"] == "assigned"]
+    if assigned:
+        assert ps["next"] == min(assigned, key=lambda r: r["eta"])
+    seg = segment_probs(sim.agent.belief.p)
+    assert ps["selected"]["ref"] == ref(*segment_of(cell))
+    assert ps["selected"]["p"] == pytest.approx(seg[segment_of(cell)])
+    assert ps["elapsed"] <= ps["t_max"] and ps["profile"] == "hiker" and ps["teams"] == 3
+
+
+def test_search_component_actions_present():
+    html = (ROOT / "ui" / "terrain3d" / "index.html").read_text(encoding="utf-8")
+    for action in ("toggle_play", "advance", "restart", "select", "set_profile", "set_teams", "mark_lkp", "reset_lkp"):
+        assert f'"{action}"' in html

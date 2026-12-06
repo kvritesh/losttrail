@@ -139,7 +139,7 @@ not trained.
 ### 3.4 Architecture
 
 ```
-app.py (Streamlit dashboard)              experiments/ (parallel batch runs, statistics, figures)
+app.py + ui/ (Streamlit app)              experiments/ (parallel batch runs, statistics, figures)
           │                                          │
           └───────────────► simulation.py ◄──────────┘
                      Environment (hidden truth)  ⇄  Agent (receives percepts only)
@@ -158,6 +158,13 @@ app.py (Streamlit dashboard)              experiments/ (parallel batch runs, sta
 
 **Information hiding.** Only the `Environment` stores the person's location. Agents receive `Percept` objects
 (time, position, found) and nothing else; an automated test fails if the agent code references the hidden state.
+
+**Interface.** `app.py` holds all application state and calls the simulation. In 3D mode the Search screen is a
+single custom Streamlit component (`ui/terrain3d/`) that draws the terrain and the briefing panel. It sends user
+actions (start/pause, +30 min, restart, mission edits, selecting a square, moving or resetting the last-seen point)
+to Python as small messages carrying a one-time nonce, so each action is handled exactly once, and it receives back
+the terrain data and a panel state computed from the model (`ui/terrain_view.py`). The component performs no
+probability calculations of its own; the 2D map and the other pages are ordinary Streamlit.
 
 ### 3.5 Agent cycle
 
@@ -531,26 +538,34 @@ shader from the containment field of the current belief at 100 m cell resolution
 of the probability; amber: the next 30 %; boundary lines on the 50 % and 80 % levels) and mixed in before lighting so
 the relief stays readable. Searched cells are hatched; team positions, their routes and the last-seen point are drawn from
 the simulation, and each update animates the belief from its previous to its new state so the effect of new
-evidence is visible. Hovering shows a 500 m square's exact probability; clicking returns the cell to Python, where the side
-panel shows the square's probability, distance and bearing from the last-seen point, search coverage and change
-since the start. The view renders on demand and computes shadows once per scenario, and the application falls back
+evidence is visible. Hovering shows a 500 m square's exact probability; clicking sends the cell to Python, and the
+panel shows the square's probability, priority, distance and bearing from the last-seen point, search coverage and
+change since the start. The view renders on demand and computes shadows once per scenario, and the application falls back
 automatically to a 2D map of the same belief (500 m squares, §4.11) when WebGL or the 3D library is unavailable.
-The *Evidence* and *Method* tabs open with a short plain-language summary; the complete technical material
-(confidence intervals, ablation, sensitivity, the historical-records study, equations, interactive examples and
-assumptions) is kept in a collapsed *Technical reference* on each tab. Beside the map, a compact panel ordered as
-Situation, Search progress, Recommendation, Teams and Selected square gives one sentence on where the person most likely is, each team's assignment and
-walking time, and what changed after each advance. Users set three things (who is missing, how many teams, the
-last-seen square) and have three actions (start/pause, +30 minutes, restart). Advanced options sit in a Settings
-panel; *Evidence* presents the experiments in plain language with confidence intervals; *Past incidents* summarises
+Beside the map, a briefing panel drawn by the same component shows, in order: the mission status, the search clock
+and a one-line mission summary; where the probability is (the area holding 50 %, the next 30 % and the remaining
+20 %), the ground searched and the cumulative chance of having found the person; the agent's next recommended
+action; each team's assignment; the selected square; and, collapsed, what changed in the last update and the
+technical details of the current state. The mission controls stay fixed at the bottom of the panel. Users set three
+things (who is missing, how many teams, the last-seen square) and have three actions (start/pause, +30 minutes,
+restart). A slim top bar holds the four pages (Search, Evidence, Past incidents, Method) and a Settings panel with
+the advanced options. The *Evidence* and *Method* pages open with a short plain-language summary; the complete
+technical material (confidence intervals, ablation, sensitivity, the historical-records study, equations,
+interactive examples and assumptions) is kept in a collapsed *Technical reference* on each page. *Evidence* presents the experiments in plain language with confidence intervals; *Past incidents* summarises
 6,779 real New York State Forest Ranger missions (2012–2025, open data) as context for planners — not used by the
 agent; 28 % of subjects were found outside the planned search area and 75 % of missions closed the same day; *Method* explains the
 reasoning with interactive examples.
 
-**Testing.** 56 automated tests cover: the Bayes update against hand-computed values, the two-pass closed form and
+**Testing.** 58 automated tests cover: the Bayes update against hand-computed values, the two-pass closed form and
 zero-detection invariance; validity of the priors; A\* optimality against Dijkstra on random grids; agreement of the
 Dijkstra travel-time field with A\*; terrain reproducibility and robustness across 120 seeds; reachability of the
 person and LKP; detection bounds; strict information hiding; deterministic simulations for every strategy and every
-ablation variant; valid moves and time budget; correct utility ranking; map squares (exact sums, containment classes, grid references); the historical prior (density normalisation, shrinkage weight, pooling and skipping of bad records, haversine distances, labelling of the synthetic demo set); and the interface helpers (formatting, map labels matching the belief, "what changed" summaries, and figures built from the saved results); and the data sent to the 3D view (that it carries the model's real elevation, containment field, searched cells and markers).
+ablation variant; valid moves and time budget; correct utility ranking; map squares (exact sums, containment classes, grid references); the historical prior (density normalisation, shrinkage weight, pooling and skipping of bad records, haversine distances, labelling of the synthetic demo set); and the interface helpers (formatting, map labels matching the belief, "what changed" summaries, and figures built from the saved results); the data sent to the 3D view (that it carries the model's real elevation, containment field, searched cells and markers); and the briefing panel's state (that its probability areas, search coverage, next action and selected square are taken from the model) and the presence of every Search action in the component.
+
+The interface was also checked with scripted browser tests (`scripts/check_ui.py`, Playwright with Microsoft Edge,
+27 checks): every Search action, navigation between pages, the manual 2D views, the automatic 2D fallback with the
+3D library blocked, window sizes from 1280 × 720 to 1920 × 1080 (the mission controls must stay fully visible) and
+the absence of browser console errors.
 
 ## 10. Conclusion and Future Work
 
@@ -591,11 +606,12 @@ non-myopic planning, for example Monte Carlo tree search over multi-step routes.
 ![Search start](../screenshots/01_search_start.png)
 
 <p class="caption">A1. Search screen at the start: the 3D terrain with the probability overlay (red: 50 % of the
-probability; amber: the next 30 %), the last-seen point, teams with their first routes, and the briefing.</p>
+probability; amber: the next 30 %), the last-seen point, teams with their first routes, and the briefing panel.</p>
 
 ![After 30 minutes](../screenshots/02_search_1h.png)
 
-<p class="caption">A2. After one hour: searched ground, the updated probability overlay and the "what changed" summary.</p>
+<p class="caption">A2. After one hour: searched ground and the updated overlay; the panel shows the probability
+distribution, ground searched, the chance found so far and the next recommended action.</p>
 
 ![Selected square](../screenshots/03_square_selected.png)
 
@@ -627,7 +643,7 @@ probability; amber: the next 30 %), the last-seen point, teams with their first 
 
 ![Technical reference](../screenshots/10_technical_reference.png)
 
-<p class="caption">A10. Method tab with the Technical reference opened (equations and interactive examples).</p>
+<p class="caption">A10. Method page with the Technical reference opened (equations and interactive examples).</p>
 
 ## 13. Appendix B — How to Run
 
@@ -639,7 +655,8 @@ python -m venv .venv
 pip install -r requirements.txt
 
 streamlit run app.py                       dashboard at http://localhost:8501
-python -m pytest -q                        56 tests
+python -m pytest -q                        58 tests
+python scripts/check_ui.py                 browser checks (app running on port 8517)
 python -m experiments.run_experiments      all suites (~9 min on a multi-core machine)
 python -m experiments.analyse              statistics and figures in results/
 ```

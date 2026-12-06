@@ -40,7 +40,7 @@ hr { border: 0; border-top: 1px solid #ccc; }
 
 def main():
     body = markdown.markdown(SRC.read_text(encoding="utf-8"), extensions=["tables", "fenced_code", "md_in_html"])
-    HTML.write_text(f"<!doctype html><html><head><meta charset='utf-8'><style>{CSS}</style></head>"
+    HTML.write_text(f"<!doctype html><html><head><meta charset='utf-8'><title>LostTrail — Project Report</title><style>{CSS}</style></head>"
                     f"<body>{body}</body></html>", encoding="utf-8")
     from playwright.sync_api import sync_playwright
     footer = ("<div style='font-size:8px;width:100%;text-align:center;color:#666;font-family:Segoe UI'>"

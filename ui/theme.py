@@ -18,9 +18,35 @@ CSS = f"""
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap');
 html, body, [class*="css"], .stMarkdown, button, input, select, textarea, label {{ font-family: {FONT}; }}
 .stApp, [data-testid="stAppViewContainer"] {{ background: {C['paper']}; color: {C['ink']}; }}
-[data-testid="stHeader"] {{ background: transparent; height: 0; }}
+[data-testid="stHeader"] {{ display: none !important; }}
 [data-testid="stToolbar"], .stAppDeployButton, #MainMenu, footer, [data-testid="stSidebarCollapsedControl"] {{ display: none !important; }}
-.block-container {{ padding: .7rem 2rem 1.6rem; max-width: 100%; }}
+.block-container {{ padding: 0 20px 14px; max-width: 100%; }}
+[data-testid="stVerticalBlock"] {{ gap: .75rem; }}
+/* 48 px application bar: wordmark, navigation, settings */
+[data-testid="stLayoutWrapper"]:has(> .st-key-topbar), .stLayoutWrapper:has(> .st-key-topbar) {{ margin-top: -.75rem; }}
+.st-key-topbar {{ margin: 0 -20px; padding: 0 20px; width: calc(100% + 40px) !important; max-width: none !important;
+    background: #FBFAF6; border-bottom: 1px solid #DDD6C8; min-height: 48px; }}
+.st-key-topbar [data-testid="stHorizontalBlock"] {{ align-items: center; min-height: 48px; gap: 8px; }}
+.st-key-topbar .lt-word {{ font-size: 1.32rem; line-height: 1.2; margin: 0; }}
+.st-key-topbar [data-testid="stMarkdownContainer"] p {{ margin: 0; }}
+.st-key-topbar [data-testid="stMarkdownContainer"] {{ margin-bottom: 0 !important; }}
+.st-key-topbar [role="radiogroup"] {{ gap: 2px; flex-wrap: nowrap; }}
+/* navigation radio rendered as tabs-style links (supports both Streamlit radio markups) */
+.st-key-topbar [role="radiogroup"] label {{ display: flex; height: 48px; margin: 0; padding: 0 12px; align-items: center; cursor: pointer;
+    border-bottom: 2px solid transparent; border-top: 2px solid transparent; }}
+.st-key-topbar [role="radiogroup"] label[data-baseweb="radio"] > div:first-child,
+.st-key-topbar [role="radiogroup"] label > div > div:not([data-testid="stMarkdownContainer"]) {{ display: none; }}
+.st-key-topbar [role="radiogroup"] label p {{ font-size: .9rem; font-weight: 600; color: {C['muted']}; }}
+.st-key-topbar [role="radiogroup"] label:hover p {{ color: {C['ink']}; }}
+.st-key-topbar [role="radiogroup"] label:has(input:checked),
+.st-key-topbar [role="radiogroup"] label[data-selected="true"] {{ border-bottom-color: {C['ink']}; }}
+.st-key-topbar [role="radiogroup"] label:has(input:checked) p,
+.st-key-topbar [role="radiogroup"] label[data-selected="true"] p {{ color: {C['ink']}; }}
+.st-key-topbar [role="radiogroup"] label[data-baseweb="radio"]:has(input:focus-visible),
+.st-key-topbar [role="radiogroup"] label[data-focus-visible="true"] {{ outline: 2px solid {C['navy']}; outline-offset: -2px; }}
+.st-key-topbar [data-testid="stPopover"] button {{ min-height: 32px; height: 32px; }}
+.st-key-topbar [data-testid="stElementContainer"] {{ margin: 0; }}
+iframe[title*="losttrail_terrain3d"] {{ display: block; }}
 /* one slim header bar: wordmark inside the top navigation, Settings pinned to its right end */
 [data-baseweb="tab-list"]::before {{ content: none; font-family: 'Source Serif 4', Georgia, serif;
     font-weight: 700; font-size: 1.42rem; letter-spacing: -0.01em; color: {C['ink']}; margin-right: 30px; align-self: center; }}
