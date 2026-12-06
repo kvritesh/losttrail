@@ -75,7 +75,7 @@ pip install -r requirements.txt
 | Task | Command |
 |---|---|
 | Launch the dashboard (http://localhost:8501) | `streamlit run app.py` |
-| Run the 33 tests | `python -m pytest -q` |
+| Run the 39 tests | `python -m pytest -q` |
 | Re-run all experiments (~9 min with 24 processes) | `python -m experiments.run_experiments` |
 | Only one suite | `python -m experiments.run_experiments --suite main` (`ablation`, `sensitivity`, `dev`) |
 | Recompute statistics and figures | `python -m experiments.analyse` |
@@ -85,18 +85,29 @@ pip install -r requirements.txt
 Pre-computed results are included in `results/`, so the dashboard's Experiments tab works straight after cloning.
 The report and screenshot scripts additionally need `pip install markdown playwright` and Microsoft Edge.
 
-## Dashboard
+## Dashboard — SAR planning console
 
-* **Live mission** — terrain and team paths, live belief heatmap with 50 % / 90 % probability-containment contours,
-  KPIs (POS, entropy, 90 % area), an *Animate 2 h* mode, and a *Why this decision?* table with each candidate's
-  P, pd, travel time and utility.
-* **Head-to-head** — the Bayesian agent vs a baseline on the same scenario.
-* **Experiments** — detection curves, paired tests with bootstrap confidence intervals, ablation and sensitivity.
-* **How it works** — PEAS and equations.
+A map-first operations console built with Streamlit and Plotly (dark theme, Inter + JetBrains Mono, one amber accent
+reserved for the agent):
+
+* **Live mission** — one large operational map: hillshaded terrain with the Bayesian belief overlaid
+  (power-scaled so concentrations stand out), 50 % / 90 % probability-containment contours, numbered team markers,
+  walked paths and dashed lines to each team's current target. Switch to a pure terrain layer to see searched
+  ground. Playback controls (Play / Pause, Step, +30 min, Run to end) run as a Streamlit fragment, so only the
+  console re-renders. A right-hand rail shows mission status and clock, probability of success, containment areas,
+  entropy, a **Why this decision?** inspector (candidates in readable units — P %, pd, walking minutes, utility in
+  % per hour, with comparison bars) and team tasking with ETAs.
+* **Head-to-head** — the Bayesian agent and a baseline on the same scenario, with a factual verdict line, mirrored
+  maps and an overlaid probability-of-success timeline.
+* **Experiments** — interactive charts computed from the saved results: detection curves, a forest plot of paired
+  differences with bootstrap 95 % CIs, the ablation study, sensitivity small multiples and a profile breakdown.
+* **How it works** — architecture diagram, PEAS, and interactive calculators for the Bayes update, the utility rule
+  and the detection formula.
 
 | | |
 |---|---|
-| ![Head to head](screenshots/04_head_to_head.png) | ![Experiments](screenshots/05_experiments.png) |
+| ![Mid-mission](screenshots/02_mission_1h.png) | ![Head to head](screenshots/05_head_to_head.png) |
+| ![Experiments](screenshots/06_experiments.png) | ![How it works](screenshots/07_how_it_works.png) |
 
 ## Project structure
 
@@ -104,8 +115,9 @@ The report and screenshot scripts additionally need `pip install markdown playwr
 losttrail/        config, terrain, pathfinding (A*, Dijkstra), belief (prior, Bayes), agents, simulation
 experiments/      run_experiments.py (parallel paired suites), analyse.py (statistics, bootstrap CIs, figures)
 results/          raw per-episode CSVs (incl. dev tuning runs), summary.json/.md, run_meta.json, figures/
-tests/            33 pytest tests
-app.py            Streamlit command centre
+tests/            39 pytest tests (agent, statistics, UI helpers)
+app.py            Streamlit console (tabs and layout)
+ui/               theme tokens + CSS, HTML components, Plotly figures
 scripts/          screenshot capture, PDF report builder
 report/           LostTrail_Report.pdf and its Markdown source
 docs/             viva_notes.md

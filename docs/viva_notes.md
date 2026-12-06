@@ -16,7 +16,7 @@ expanding-square search and 11.7 % for a lawnmower sweep; both differences have 
 | Model mismatch (B) | 34.0 % vs 19.7 % vs 9.3 % |
 | 1 → 4 teams | Bayesian 20 % → 48 %; expanding square 17 % → 26 % |
 | Ablation | no travel cost −11.0 pp (significant); prob-only shortlist −4.3 pp (significant); prior / detection model / coordination variant: no significant change |
-| Tests | 33 passing |
+| Tests | 39 passing |
 
 ## Equations to write on the board
 | | |
@@ -109,6 +109,16 @@ objects, and a test fails if agent code references the hidden location.
 
 **Complexity?** A belief update is O(V). One decision costs one Dijkstra plus at most 24 A* runs, each
 O(E log V) with V = 2,500 and E ≈ 18,000. An episode takes about 1 second.
+
+## Demo script (3 minutes)
+1. **Live mission**, Probability layer: point out the belief heatmap over the terrain, the dotted 50 % / 90 %
+   containment contours and the star (last known point).
+2. Press **+30 min** twice. The searched corridor turns dark (Bayes update) and the contours shift. Read one row of
+   *Why this decision?* aloud: P, pd, walking minutes, utility in % per hour.
+3. Turn on **Reveal true location** and press **Run to end**.
+4. **Head-to-head**: press **Run both to end** and read the verdict line.
+5. **Experiments**: forest plot (all CIs right of zero), then the ablation (travel time matters most).
+6. **How it works**: move the Bayes sliders to show probability flowing out of a searched cell.
 
 ## Assumptions
 Stationary person · no false positives · independent passes · perfect map · person inside the grid · illustrative

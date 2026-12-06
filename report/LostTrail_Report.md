@@ -464,18 +464,22 @@ in 8 hours); the relative comparison is the meaningful result.
 Matplotlib (experiments and figures); Streamlit and Plotly (dashboard); pytest (tests); Playwright (screenshots and
 PDF generation). No paid APIs or services are used, and no language model is involved in any decision.
 
-**Dashboard.** A dark-themed Streamlit command centre with four tabs: *Live mission* (terrain and team paths, the
-live belief heatmap with 50 %/90 % containment contours, KPIs including POS, entropy and 90 % containment area, an
-animation mode, and a *Why this decision?* table showing each candidate's probability, detection probability,
-travel time and utility); *Head-to-head* (the agent and a baseline on the same scenario); *Experiments* (detection
-curves, paired tests with confidence intervals, ablation and sensitivity figures); and *How it works* (PEAS and
-equations).
+**Dashboard.** A map-first Streamlit and Plotly console with four tabs. *Live mission*: one large operational map
+showing the belief over hillshaded terrain (power-scaled colour, 50 %/90 % containment contours, numbered team
+markers, paths and dashed lines to each team's current target), a terrain layer that shows searched ground,
+fragment-based playback controls, and a side panel with mission status, probability of success, containment areas,
+entropy, a *Why this decision?* inspector giving each candidate's probability, detection probability, walking time
+and utility in readable units, and team tasking with ETAs. *Head-to-head*: the agent and a baseline on the same
+scenario with a factual verdict and an overlaid probability-of-success timeline. *Experiments*: interactive charts
+computed from the saved results (detection curves, forest plot of paired differences with confidence intervals,
+ablation and sensitivity). *How it works*: an architecture diagram, PEAS, and interactive calculators for the Bayes
+update, the utility rule and the detection formula.
 
-**Testing.** 33 automated tests cover: the Bayes update against hand-computed values, the two-pass closed form and
+**Testing.** 39 automated tests cover: the Bayes update against hand-computed values, the two-pass closed form and
 zero-detection invariance; validity of the priors; A\* optimality against Dijkstra on random grids; agreement of the
 Dijkstra travel-time field with A\*; terrain reproducibility and robustness across 120 seeds; reachability of the
 person and LKP; detection bounds; strict information hiding; deterministic simulations for every strategy and every
-ablation variant; valid moves and time budget; and correct utility ranking.
+ablation variant; valid moves and time budget; correct utility ranking; and the dashboard helpers (number formatting, containment areas, factual verdicts, and that every figure is built from the saved results).
 
 ## 10. Conclusion and Future Work
 
@@ -511,27 +515,32 @@ non-myopic planning, for example Monte Carlo tree search over multi-step routes.
 
 ![Mission start](../screenshots/01_mission_start.png)
 
-<p class="caption">A1. Live mission at the start: prior belief with containment contours.</p>
+<p class="caption">A1. Live mission at the start: prior belief over the terrain with 50 % / 90 % containment contours.</p>
 
-![Mission after 2 hours](../screenshots/02_mission_2h.png)
+![Mission after one hour](../screenshots/02_mission_1h.png)
 
-<p class="caption">A2. After two hours: teams' paths and the updated belief.</p>
+<p class="caption">A2. After one hour: searched corridors carved out of the belief, dashed lines to each team's target,
+and the decision inspector.</p>
 
 ![Mission end](../screenshots/03_mission_end_truth.png)
 
-<p class="caption">A3. Person found at 101 minutes (true location revealed) with the decision table.</p>
+<p class="caption">A3. Person found at 1 h 41 min (true location revealed for the demonstration).</p>
 
-![Head-to-head](../screenshots/04_head_to_head.png)
+![Terrain layer](../screenshots/04_terrain_layer.png)
 
-<p class="caption">A4. Head-to-head: the Bayesian agent and the lawnmower sweep on the same scenario.</p>
+<p class="caption">A4. Terrain layer: hillshade, rivers, trails, cliffs and searched cells.</p>
 
-![Experiments](../screenshots/05_experiments.png)
+![Head-to-head](../screenshots/05_head_to_head.png)
 
-<p class="caption">A5. Experiments tab: detection curves and paired comparisons with confidence intervals.</p>
+<p class="caption">A5. Head-to-head: the Bayesian agent and the expanding square on the same scenario.</p>
 
-![How it works](../screenshots/06_how_it_works.png)
+![Experiments](../screenshots/06_experiments.png)
 
-<p class="caption">A6. How it works: PEAS and key equations.</p>
+<p class="caption">A6. Experiments: detection curves, forest plot of paired gains, ablation, sensitivity and profiles.</p>
+
+![How it works](../screenshots/07_how_it_works.png)
+
+<p class="caption">A7. How it works: architecture diagram, PEAS and interactive calculators.</p>
 
 ## 13. Appendix B — How to Run
 
@@ -543,7 +552,7 @@ python -m venv .venv
 pip install -r requirements.txt
 
 streamlit run app.py                       dashboard at http://localhost:8501
-python -m pytest -q                        33 tests
+python -m pytest -q                        39 tests
 python -m experiments.run_experiments      all suites (~9 min on a multi-core machine)
 python -m experiments.analyse              statistics and figures in results/
 ```

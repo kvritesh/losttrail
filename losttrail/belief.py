@@ -70,6 +70,23 @@ class BeliefMap:
         return float(self.p.max())
 
 
+def containment_map(p):
+    """For each cell, the total probability of all cells at least as likely as it (rank-cumulative mass).
+    The region {c : containment_map(p)[c] <= m} is the smallest area holding probability m."""
+    flat = np.asarray(p, dtype=float).ravel()
+    order = np.argsort(-flat, kind="stable")
+    cum = np.empty_like(flat)
+    cum[order] = np.cumsum(flat[order])
+    return cum.reshape(np.shape(p))
+
+
+def containment_area_km2(p, mass, cell_km):
+    """Area of the smallest set of cells whose total probability reaches `mass`."""
+    cs = np.cumsum(np.sort(np.asarray(p, dtype=float).ravel())[::-1])
+    k = min(int(np.searchsorted(cs, mass - 1e-12)) + 1, cs.size)
+    return k * cell_km ** 2
+
+
 def true_profile(profile: Profile, mismatch=0.0) -> Profile:
     """The profile the hidden person really follows.
 
