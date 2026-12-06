@@ -40,8 +40,63 @@ def press(page, frame, element_id, wait=3500):
 
 
 def nav(page, label):
-    page.locator(".st-key-topbar").get_by_text(label, exact=True).click()
-    settle(page)
+    """Through the top bar, or through the Mission map's rail when the full-screen map hides the bar."""
+    bar = page.locator(".st-key-topbar")
+    if bar.is_visible():
+        bar.get_by_text(label, exact=True).click()
+    else:
+        page.frame_locator("iframe").first.locator(f".ri[data-nav={label}]").click()
+    settle(page, 3000)
+
+
+def mission_shots(browser, out, w, h):
+    """v3 Mission page on real terrain (Triund)."""
+    page = browser.new_page(viewport={"width": w, "height": h})
+    page.goto(URL)
+    settle(page, 14000)
+    fr = page.frame_locator("iframe").first
+    page.screenshot(path=out / "11_mission_landing.png")
+    fr.locator("#demo").click()
+    settle(page, 4000)
+    page.mouse.move(4, 4)
+    page.screenshot(path=out / "12_mission_demo.png")
+    box = fr.locator("#map").bounding_box()
+    x, y = box["x"] + box["width"] * 0.55, box["y"] + box["height"] * 0.43
+    page.mouse.move(x, y)
+    page.wait_for_timeout(600)
+    page.mouse.click(x, y)
+    settle(page, 3000)
+    page.screenshot(path=out / "13_mission_cell.png")
+    fr.locator("#b-unsel").click()
+    settle(page, 2000)
+    fr.locator("#b-adv").click()
+    settle(page, 2500)
+    fr.locator("#b-adv").click()
+    settle(page, 2500)
+    fr.locator(".ri[data-tab=teams]").click()
+    page.mouse.move(4, 4)
+    page.wait_for_timeout(1200)
+    page.screenshot(path=out / "16_mission_teams.png")
+    fr.locator(".ri[data-tab=overview]").click()
+    fr.locator("#d3").click()
+    page.wait_for_timeout(4000)
+    page.mouse.move(4, 4)
+    page.screenshot(path=out / "15_mission_3d.png")
+    page.close()
+    page = browser.new_page(viewport={"width": w, "height": h})       # setup form after choosing a point
+    page.goto(URL)
+    settle(page, 14000)
+    fr = page.frame_locator("iframe").first
+    fr.locator("#q").fill("Snowline")
+    page.wait_for_timeout(500)
+    fr.locator("#sugg button").first.click()
+    page.wait_for_timeout(2000)
+    box = fr.locator("#map").bounding_box()
+    page.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.52)
+    settle(page, 3000)
+    page.mouse.move(4, 4)
+    page.screenshot(path=out / "14_mission_setup.png")
+    page.close()
 
 
 def open_settings_and_pick(page, option_text):
@@ -61,9 +116,12 @@ def main():
     out.mkdir(exist_ok=True)
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="msedge")
+        mission_shots(browser, out, a.width, a.height)
         page = browser.new_page(viewport={"width": a.width, "height": a.height})
         page.goto(URL)
-        settle(page, 14000)   # allow the 3D library to load and the terrain to build
+        settle(page, 10000)
+        nav(page, "Benchmark")                  # the v2 search screen on synthetic terrain
+        settle(page, 12000)   # allow the 3D library to load and the terrain to build
         frame = page.frame_locator("iframe").first
         # The Search screen fills the window, so it is captured at the viewport size.
         page.screenshot(path=out / "01_search_start.png")
@@ -102,6 +160,7 @@ def main():
         page = browser.new_page(viewport={"width": a.width, "height": a.height})
         page.goto(URL)
         settle(page, 10000)
+        nav(page, "Benchmark")
         open_settings_and_pick(page, "2D map — priority squares")
         page.keyboard.press("Escape")
         page.mouse.click(5, 300)
@@ -111,7 +170,9 @@ def main():
         # Settings with the historical-records layer on, in a fresh session.
         page = browser.new_page(viewport={"width": a.width, "height": a.height})
         page.goto(URL)
-        settle(page, 14000)
+        settle(page, 10000)
+        nav(page, "Benchmark")
+        settle(page, 10000)
         open_settings_and_pick(page, "Synthetic demo records — invented, not real incidents")
         page.wait_for_timeout(3000)
         page.screenshot(path=out / "05_settings_history.png")

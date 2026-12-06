@@ -40,6 +40,13 @@ reasoning about travel time. An optional historical-records layer was designed a
 dataset provides both last-seen and found coordinates; in simulation it improved the calibration of the starting
 map but not the number of people found.
 
+Version 3 runs the same, unchanged agent on **real terrain around Triund (Himachal Pradesh)** built from public
+elevation, land-cover and OpenStreetMap data, with a map-first mission interface and an **opt-in mission model**
+(walking-time limit, stayed-put share, probability outside the mapped area, and documented effects of person and
+weather inputs). On 300 paired real-terrain scenarios with simulated missing people, the original agent found the
+person in 34.7 % of cases against 12.7 % for the expanding square; with the mission model it found 47.3 % against
+39.7 % for the original starting map (+7.7 percentage points, 95 % CI +3.0 to +12.0).
+
 <div class="toc" markdown="1">
 
 ## Contents
@@ -53,10 +60,11 @@ map but not the number of people found.
 7. Results
 8. Discussion
 9. Implementation and Testing
-10. Conclusion and Future Work
-11. References
-12. Appendix A — Application Screenshots
-13. Appendix B — How to Run
+10. Version 3: Real Terrain and the Mission Model
+11. Conclusion and Future Work
+12. References
+13. Appendix A — Application Screenshots
+14. Appendix B — How to Run
 
 </div>
 
@@ -528,7 +536,7 @@ Matplotlib (experiments and figures); Streamlit and Plotly (dashboard); pytest (
 PDF generation). No paid APIs or services are used, and no language model is involved in any decision.
 
 **Application.** The Streamlit interface was designed for a search coordinator rather than an AI specialist.
-The *Search* screen centres on a **3D terrain view** (a small Three.js component written without a build step):
+The *Search* screen (the *Benchmark* page in version 3) centres on a **3D terrain view** (a small Three.js component written without a build step):
 LostTrail's own 50 × 50 elevation grid is upsampled to a smooth 151 × 151 mesh and drawn with a visual-only vertical
 exaggeration, an elevation-and-slope colour palette, contour lines every 50 m from the real elevation, ambient
 occlusion, a low raking sun with shadows, light fog, a diorama base, instanced low-poly trees on forest cells, rock
@@ -556,18 +564,81 @@ interactive examples and assumptions) is kept in a collapsed *Technical referenc
 agent; 28 % of subjects were found outside the planned search area and 75 % of missions closed the same day; *Method* explains the
 reasoning with interactive examples.
 
-**Testing.** 58 automated tests cover: the Bayes update against hand-computed values, the two-pass closed form and
+**Testing.** 71 automated tests cover: the Bayes update against hand-computed values, the two-pass closed form and
 zero-detection invariance; validity of the priors; A\* optimality against Dijkstra on random grids; agreement of the
 Dijkstra travel-time field with A\*; terrain reproducibility and robustness across 120 seeds; reachability of the
 person and LKP; detection bounds; strict information hiding; deterministic simulations for every strategy and every
-ablation variant; valid moves and time budget; correct utility ranking; map squares (exact sums, containment classes, grid references); the historical prior (density normalisation, shrinkage weight, pooling and skipping of bad records, haversine distances, labelling of the synthetic demo set); and the interface helpers (formatting, map labels matching the belief, "what changed" summaries, and figures built from the saved results); the data sent to the 3D view (that it carries the model's real elevation, containment field, searched cells and markers); and the briefing panel's state (that its probability areas, search coverage, next action and selected square are taken from the model) and the presence of every Search action in the component.
+ablation variant; valid moves and time budget; correct utility ranking; map squares (exact sums, containment classes, grid references); the historical prior (density normalisation, shrinkage weight, pooling and skipping of bad records, haversine distances, labelling of the synthetic demo set); and the interface helpers (formatting, map labels matching the belief, "what changed" summaries, and figures built from the saved results); the data sent to the 3D view (that it carries the model's real elevation, containment field, searched cells and markers); the briefing panel's state (that its probability areas, search coverage, next action and selected square are taken from the model) and the presence of every Search action in the component; and, for version 3, the real-terrain data (metadata, no voids, streams below their surroundings, passable trails, cliff rule), the opt-in mission model (a normalised distribution, the walking-time limit, every documented input effect, Bayes' rule with an outside share), the explanations (assignment explanations match the agent's decision and its utility), and a regression test that re-runs saved Experiment A scenarios and reproduces their metrics exactly.
 
 The interface was also checked with scripted browser tests (`scripts/check_ui.py`, Playwright with Microsoft Edge,
-29 checks): every Search action, navigation between pages, the manual 2D views, settings keeping their values across
-page changes, the automatic 2D fallback with the 3D library blocked, window sizes from 1280 × 720 to 1920 × 1080
-(the mission controls must stay fully visible) and the absence of browser console errors.
+54 checks): on the version 3 Mission page, the landing, place search, demonstration mission, cell explanations, time
+controls, every rail tab, 3D, editing and recomputing, choosing a last-seen point, navigation, three window sizes, and
+a run with every internet request blocked (the mission map works offline); on the Benchmark page, every Search action,
+navigation between pages, the manual 2D views, settings keeping their values across page changes, the automatic 2D
+fallback with the 3D library blocked, window sizes from 1280 × 720 to 1920 × 1080 and the absence of browser console
+errors.
 
-## 10. Conclusion and Future Work
+## 10. Version 3: Real Terrain and the Mission Model
+
+**Goal and constraint.** Version 3 moves the agent onto a real Indian mountain area while keeping the evaluated agent
+intact: the belief update, utility, candidate generation, A\*, coordination and simulation are unchanged, every new
+behaviour is opt-in, and a regression test re-runs saved Experiment A scenarios and reproduces their metrics exactly.
+
+**Data.** The demonstration area is a 7.5 km × 7.5 km square around Triund in the Dhauladhar range (Kangra district,
+Himachal Pradesh), from McLeod Ganj and Dharamkot to Indrahar Pass. A reproducible pipeline (`scripts/build_region.py`)
+reads Copernicus DEM GLO-30 (30 m, a surface model that includes canopy), ESA WorldCover 10 m 2021 land cover and
+OpenStreetMap trails, roads, streams, glaciers and place names (retrieved 6 December 2026), and builds a 75 × 75 grid
+of 100 m cells in UTM zone 43N, the same representation the agent already uses. Elevations range from 1,456 m to
+4,559 m; 67 % of cells are forest; 11 % are impassable cliffs (median 25 m slope above 45°) unless a mapped trail or
+road crosses them. Checks confirm the layers are coherent: stream cells lie on average 35 m below their surroundings
+and 90 % of them in the lower half of local relief, against 50 % for a random cell. Two assumptions adapt the terrain
+model to real data: mapped trails and roads use a walking gradient capped at 20° (they switchback; without the cap the
+hillside slope made trail walking far too slow — with it the model walks from the Galu Devi trailhead to Triund in
+2.4 h), and crossing a mapped stream costs 3 minutes.
+
+**Mission model (opt-in).** The starting map becomes P(c) ∝ (1 − s)·D(r)·A(c)·g(τ) + s·S(c). D and A are the v2
+distance and terrain-preference terms (roads and villages × 0.2, since someone who reaches one is usually no longer
+missing); g is a **walking-time limit** — τ is the least walking time from the last-seen point over the real terrain
+at the person's speed (Dijkstra), compared with the time the person could have walked: daylight hours × 0.5 plus dark
+hours × 0.15 with a torch or × 0.05 without, darkness being computed from the astronomical sunset at Triund; S is a
+**stayed-put** kernel around the last-seen point with share s. The **probability that the person is outside the
+mapped area** is estimated from the distance distribution beyond the edge in 36 directions, limited by walking time;
+the cells then hold the rest, and Bayes' rule makes the outside share grow after every empty search. Every mission
+input has one documented effect: age group selects the behaviour profile; fitness multiplies walking speed
+(0.7/1.0/1.2); experience multiplies trail preference (0.8/1.0/1.3); an injury slows walking (× 0.4) and raises the
+stayed-put share (+0.35); warm layers raise it in bad weather; bright clothing widens searchers' sweep width (× 1.25);
+rain, fog and snow slow walking, reduce sweep width and raise the stayed-put share. These values are illustrative
+assumptions (we did not find a public dataset of Indian lost-person incidents); `docs/model_v3.md` lists them all.
+
+**Explanations.** Python computes every explanation from the model: for a selected cell, its probability, rank,
+comparison with its neighbours and the factors (distance, terrain preference, walking-time limit, stayed-put share,
+searches so far) behind it; for each team, the agent's own ranked candidates — chance in the target cell, spotting
+chance, walking time, chance of a find along the A\* route, utility, and the runner-up and most probable alternatives
+with their rates relative to the chosen option; and the share of the current probability near each named OSM route.
+The browser only draws these values.
+
+**Interface.** The Mission page is map-first: a full-screen topographic map built from the region files (land
+cover, hillshade, contours, OSM layers, a 500 m search grid and the probability layer, optional 3D relief) asks where
+the person was last seen; a short setup form collects the inputs above; a contextual panel shows the briefing and
+explanations. The map uses MapLibre GL JS bundled locally, so the demonstration works without internet. The v2 screen
+remains available as the Benchmark page.
+
+**Evaluation on real terrain.** 300 paired scenarios per experiment (master seed 2026), three teams starting at the
+Galu Devi trailhead, an 8-hour period, simulated missing people with last-seen points on mapped trails above
+2,100 m.
+
+| Experiment | Found | Paired difference (95 % CI) | McNemar p |
+|---|---|---|---|
+| R1 original agent: Bayesian / expanding square / lawnmower | 34.7 % / 12.7 % / 3.7 % | +22.0 pp (+17.0, +27.3) vs expanding square | 1.3 × 10⁻¹⁶ |
+| R2a mission model vs original starting map (model correct) | 47.3 % vs 39.7 % | +7.7 pp (+3.0, +12.0) | 0.0014 |
+| R2b same, person wanders 30 % further than assumed | 41.7 % vs 37.0 % | +4.7 pp (+0.3, +9.0) | 0.049 |
+
+The original agent's advantage over fixed patterns holds on real terrain. In R2 the simulated person follows the
+mission model, so R2a measures the value of the new inputs when their assumptions hold; under mismatch (R2b) the gain
+shrinks and is only borderline significant. Limitations: one region; a surface rather than bare-earth DEM; assumed
+behaviour and weather effects; no live weather; unverified OSM completeness; simulated people.
+
+## 11. Conclusion and Future Work
 
 LostTrail is a complete model-based, utility-based intelligent agent. It perceives search outcomes, maintains a
 Bayesian belief over a hidden state, reasons about utility and travel time, plans routes with A\*, and coordinates
@@ -576,12 +647,16 @@ missing person significantly more often and sooner than both a systematic sweep 
 pattern, it stayed ahead under model mismatch, and the ablation study identifies travel-time reasoning as the main
 source of its advantage.
 
-Future work: a motion model for a moving person (a prediction step P ← P·M before each update, i.e. a Bayes
-filter); real elevation data (SRTM) and field-measured sweep widths; drones and thermal cameras as additional
-sensors with their own detection functions; "rest of world" probability for a person outside the search area; and
+Version 3 shows that the agent runs unchanged on real Himalayan terrain, keeps its advantage over fixed patterns
+there, and gains further when the time since the person was last seen, the chance they stayed put and the chance they
+left the area are modelled explicitly.
+
+Future work: a motion model for a moving person (a prediction step P ← P·M before each update, i.e. a Bayes filter);
+behaviour parameters and sweep widths measured for Indian terrain instead of assumed; a bare-earth elevation model and
+more regions; live weather; drones and thermal cameras as additional sensors with their own detection functions; and
 non-myopic planning, for example Monte Carlo tree search over multi-step routes.
 
-## 11. References
+## 12. References
 
 1. Koopman, B. O. *Search and Screening: General Principles with Historical Applications.* Pergamon, 1980.
 2. Stone, L. D. *Theory of Optimal Search.* Academic Press, 1975.
@@ -598,10 +673,17 @@ non-myopic planning, for example Monte Carlo tree search over multi-step routes.
    Rangers: Beginning 2012.* data.ny.gov, dataset u6hu-h7p5 (data updated 16 Oct 2026; accessed 6 Dec 2026).
 10. dbS Productions. *International Search & Rescue Incident Database (ISRID).*
     https://dbs-sar.com/SAR_Research/ISRID.htm (accessed 6 Dec 2026).
+11. European Union and ESA (Copernicus). *Copernicus DEM GLO-30* (produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and
+    © Airbus Defence and Space GmbH 2014-2018). AWS Open Data, https://registry.opendata.aws/copernicus-dem/
+    (accessed 6 Dec 2026).
+12. Zanaga, D. et al. *ESA WorldCover 10 m 2021 v200.* Zenodo, 2022. CC BY 4.0. https://esa-worldcover.org/
+    (accessed 6 Dec 2026).
+13. OpenStreetMap contributors. *OpenStreetMap*, data retrieved through the Overpass API on 6 Dec 2026. ODbL 1.0.
+    https://www.openstreetmap.org/copyright
 
 <div class="page-break"></div>
 
-## 12. Appendix A — Application Screenshots
+## 13. Appendix A — Application Screenshots
 
 ![Search start](../screenshots/01_search_start.png)
 
@@ -645,7 +727,31 @@ distribution, ground searched, the chance found so far and the next recommended 
 
 <p class="caption">A10. Method page with the Technical reference opened (equations and interactive examples).</p>
 
-## 13. Appendix B — How to Run
+![Mission landing](../screenshots/11_mission_landing.png)
+
+<p class="caption">A11. Version 3 Mission page: the map-first start on real terrain around Triund.</p>
+
+![Mission demo](../screenshots/12_mission_demo.png)
+
+<p class="caption">A12. The demonstration mission (simulated case): probability grid on real terrain, team routes from the Galu Devi trailhead, and the explained next action.</p>
+
+![Selected cell](../screenshots/13_mission_cell.png)
+
+<p class="caption">A13. A selected 100 m cell: its probability, comparison with its neighbours, terrain facts and the factors behind the estimate.</p>
+
+![Mission setup](../screenshots/14_mission_setup.png)
+
+<p class="caption">A14. Mission setup after choosing the last-seen point: timing with darkness from sunset at Triund, person and condition inputs.</p>
+
+![3D terrain](../screenshots/15_mission_3d.png)
+
+<p class="caption">A15. The same mission over the real relief in 3D.</p>
+
+![Team assignments](../screenshots/16_mission_teams.png)
+
+<p class="caption">A16. Team assignments, each explained from the agent's own ranked candidates.</p>
+
+## 14. Appendix B — How to Run
 
 ```
 git clone https://github.com/kvritesh/losttrail.git
@@ -655,7 +761,9 @@ python -m venv .venv
 pip install -r requirements.txt
 
 streamlit run app.py                       dashboard at http://localhost:8501
-python -m pytest -q                        58 tests
+python -m pytest -q                        71 tests
+python scripts/build_region.py             rebuild the Triund region (cached inputs; needs rasterio, pyproj, shapely)
+python -m experiments.run_region           real-terrain experiments (results/region/)
 python scripts/check_ui.py                 browser checks (app running on port 8517)
 python -m experiments.run_experiments      all suites (~9 min on a multi-core machine)
 python -m experiments.analyse              statistics and figures in results/

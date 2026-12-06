@@ -6,9 +6,18 @@ unsuccessful search, and sends each team where the **expected chance of detectio
 using a **Dijkstra** travel-time field to find candidates and **A\*** to plan routes over slopes, rivers, trails and
 cliffs. Three teams share one belief and coordinate through expected-posterior discounting.
 
-The full project report is in [`report/LostTrail_Report.pdf`](report/LostTrail_Report.pdf).
+**Version 3** adds a real-world demonstration area — **Triund in the Dhauladhar range, Himachal Pradesh** — built
+from real elevation (Copernicus DEM), land cover (ESA WorldCover) and mapped trails, roads and streams
+(OpenStreetMap), and a map-first **Mission** page: click where the person was last seen, describe them and the
+conditions, and the agent computes the probability map, sends teams and explains every recommendation. The terrain is
+real; the missing person and the search outcomes are simulated. New model behaviour (walking-time limit, stayed-put
+share, probability outside the area, documented person and weather effects) is opt-in: the v2 agent and all v2
+benchmark results are unchanged.
 
-![LostTrail search screen](screenshots/02_search_1h.png)
+The full project report is in [`report/LostTrail_Report.pdf`](report/LostTrail_Report.pdf); the v3 model, data and
+assumptions are in [`docs/model_v3.md`](docs/model_v3.md).
+
+![LostTrail mission map on real terrain at Triund](screenshots/12_mission_demo.png)
 
 ## Headline results
 
@@ -29,6 +38,15 @@ The full project report is in [`report/LostTrail_Report.pdf`](report/LostTrail_R
   variant made no significant difference in this setting — reported honestly in the report.
 
 Design choices were tuned on separate seeds (master seed 7); all reported numbers use master seed 2026.
+
+**On real terrain (Triund, v3)** — 300 paired scenarios per experiment, teams start at the Galu Devi trailhead, the
+person is simulated (`python -m experiments.run_region`, results in `results/region/`):
+
+| Experiment | Found | Paired difference (95 % CI), McNemar p |
+|---|---|---|
+| R1: original agent — Bayesian / expanding square / lawnmower | 34.7 % / 12.7 % / 3.7 % | Bayesian vs expanding square +22.0 pp (+17.0, +27.3), p ≈ 1e-16 |
+| R2a: v3 mission model vs v2 prior (model correct) | 47.3 % vs 39.7 % | +7.7 pp (+3.0, +12.0), p = 0.0014 |
+| R2b: same, person wanders 30 % further than assumed | 41.7 % vs 37.0 % | +4.7 pp (+0.3, +9.0), p = 0.049 (borderline) |
 
 ![Detection curves](results/figures/detection_curves.png)
 
@@ -75,14 +93,16 @@ pip install -r requirements.txt
 | Task | Command |
 |---|---|
 | Launch the dashboard (http://localhost:8501) | `streamlit run app.py` |
-| Run the 58 tests | `python -m pytest -q` |
+| Run the 71 tests | `python -m pytest -q` |
+| Rebuild the Triund region from public data (cached; needs `pip install rasterio pyproj shapely`) | `python scripts/build_region.py` |
+| Re-run the real-terrain experiments (~4 min) | `python -m experiments.run_region` |
 | Re-run all experiments (~9 min with 24 processes) | `python -m experiments.run_experiments` |
 | Only one suite | `python -m experiments.run_experiments --suite main` (`ablation`, `sensitivity`, `history`, `dev`) |
 | Calibration of the starting map | `python -m experiments.calibration` |
 | Recompute statistics and figures | `python -m experiments.analyse` |
 | Rebuild the PDF report | `python scripts/build_report.py` |
 | Recapture screenshots (dashboard on port 8517) | `python scripts/capture_screenshots.py` |
-| Scripted browser checks: every Search action, settings persistence, 2D fallback, window sizes, console errors (dashboard on port 8517) | `python scripts/check_ui.py` |
+| Scripted browser checks (54): Mission journey incl. offline, every Benchmark action, settings persistence, 2D fallback, window sizes, console errors (dashboard on port 8517) | `python scripts/check_ui.py` |
 
 Pre-computed results are included in `results/`, so the Evidence page works straight after cloning. The 3D view
 loads three.js from the jsDelivr CDN, so it needs internet access; without it the app shows the 2D map.
@@ -91,9 +111,34 @@ Edge; start the dashboard for them with `streamlit run app.py --server.port 8517
 
 ## Using LostTrail
 
-LostTrail opens on a single screen: a terrain map and a briefing panel, under a slim top bar with the four pages
-(**Search**, **Evidence**, **Past incidents**, **Method**) and **Settings**. Everything technical is one click away,
-not in the way.
+LostTrail opens on the **Mission** page: a full-screen map of the Triund area with one question — *where was the
+missing person last seen?* The other pages are **Benchmark** (the v2 search screen on synthetic terrain, used for the
+experiments), **Evidence**, **Past incidents** and **Method**.
+
+### Mission page (v3, real terrain)
+
+* **Map** — a topographic map built entirely from local files (works offline): WorldCover land cover, hillshade from
+  the DEM, 50 m contours, OSM trails (dashed), roads, streams, glaciers and named places, a 500 m search grid and the
+  probability layer (red: smallest area holding 50 % of the probability; amber: the next 30 %), searched cells
+  hatched, team positions and routes. **3D** tilts the same map over the real relief. Hover shows a cell's chance,
+  elevation, slope and land cover.
+* **Start** — search a named place, click the map, or load the **demonstration mission** (a clearly labelled
+  simulated case at the Triund campsite).
+* **Setup** — last-seen time and current time (LostTrail computes hours in darkness from sunset at Triund), age group,
+  fitness, experience, injury, warm layers, torch, bright clothing, weather and the number of teams. Every input has a
+  documented effect on the model (see Method or `docs/model_v3.md`).
+* **Briefing** (right panel) — where the person probably is (areas holding 50 % and 80 %, chance outside the mapped
+  area, chance found so far), the **next recommended action** with its explanation (chance in the target cell,
+  spotting chance, walking time, chance of a find along the route, runner-up and most-probable alternatives),
+  probability near each mapped route, and what changed after each update. Click any cell for **why it has its
+  probability** (distance, terrain preferences, walking-time limit, stayed-put share, searches so far) and how it
+  compares with its neighbours.
+* **Rail** — Mission, Person, Conditions, Teams, Reasoning (agent loop, Bayes update, decision rule with current
+  numbers), Data (what is real and what is simulated), and links to Evidence, Method and Benchmark.
+
+### Benchmark page (v2, synthetic terrain)
+
+The v2 search screen, unchanged: one terrain map and a briefing panel, with **Settings** in the top bar.
 
 * **The 3D terrain map** shows the mountains, valleys, forests, streams and trails the teams actually search —
   LostTrail's own 50 × 50 elevation grid, rendered like a relief model: contour lines every 50 m from the real
@@ -140,11 +185,15 @@ not in the way.
 | ![Selected square](screenshots/03_square_selected.png) | ![2D map](screenshots/08_map_2d.png) |
 | ![Past incidents](screenshots/09_past_incidents.png) | ![Evidence](screenshots/06_evidence.png) |
 | ![Method](screenshots/07_method.png) | ![Technical reference](screenshots/10_technical_reference.png) |
+| ![Mission landing](screenshots/11_mission_landing.png) | ![Selected cell explanation](screenshots/13_mission_cell.png) |
+| ![Mission setup](screenshots/14_mission_setup.png) | ![3D terrain](screenshots/15_mission_3d.png) |
 
 ### How the app is built
 
-Python owns all state and all logic. The Search screen in 3D mode is **one custom Streamlit component**
-(`ui/terrain3d/index.html`, plain JavaScript and three.js, no build step) that draws both the map and the briefing
+Python owns all state and all logic. The Mission page is **one custom Streamlit component**
+(`ui/mapview/index.html`, plain JavaScript and MapLibre GL JS bundled locally, no build step); Python builds every
+probability, explanation and map geometry for it in `ui/mission_view.py`. The Benchmark page's search screen in 3D
+mode is likewise one component (`ui/terrain3d/index.html`, three.js) that draws both the map and the briefing
 panel. When the user clicks a button, edits the mission or selects a square, the component sends a small message
 such as `{"action": "advance", "nonce": …}`; the nonce makes Python handle each action exactly once. Python then
 updates the simulation and sends back the terrain data and a panel state computed from the model
@@ -193,19 +242,23 @@ Details and sources: [`docs/historical_data.md`](docs/historical_data.md).
 
 ```
 losttrail/        config, terrain, pathfinding (A*, Dijkstra), belief (prior, Bayes), agents, simulation,
-                  regions (500 m squares, priority classes), history (historical-records prior)
+                  regions (500 m squares, priority classes), history (historical-records prior),
+                  region (real terrain -> Terrain), behaviour (opt-in v3 mission model), explain (explanations)
 experiments/      run_experiments.py (parallel paired suites), analyse.py (statistics, bootstrap CIs, figures)
 results/          raw per-episode CSVs (incl. dev tuning runs), summary.json/.md, run_meta.json, figures/
-tests/            58 pytest tests (agent, statistics, segments, historical prior, UI helpers, panel state)
-app.py            Streamlit app: top bar, pages, the Search screen's action handling, 2D view
+tests/            71 pytest tests (agent, statistics, segments, historical prior, UI helpers, panel state, v3 region
+                  data, mission model, explanations, and a check that saved v2 results reproduce exactly)
+app.py            Streamlit app: pages, Mission and Benchmark action handling, 2D view
 ui/               theme tokens + CSS, plain-language components, 2D map and evidence figures,
-                  terrain3d/ (the Search screen component: 3D map + briefing panel, no build step) and
-                  terrain_view.py (the data and panel state sent to it)
+                  mapview/ (v3 Mission map: MapLibre bundled locally + region web assets) and mission_view.py
+                  (the state Python sends to it), terrain3d/ + terrain_view.py (v2 Benchmark screen)
 data/incidents/   import template and the synthetic demonstration records
+data/regions/     triund/: 100 m model grid (model.npz), region.json, SOURCES.md, cached raw downloads
 data/public/      snapshot of the NYS DEC search-and-rescue open dataset + SOURCE.md (provenance, limitations)
-scripts/          screenshot capture, scripted browser checks (check_ui.py), PDF report builder
+scripts/          build_region.py (real-terrain pipeline), screenshot capture, browser checks (check_ui.py), PDF builder
+experiments/run_region.py  paired experiments on real terrain -> results/region/
 report/           LostTrail_Report.pdf and its Markdown source
-docs/             viva_notes.md, historical_data.md
+docs/             model_v3.md (v3 model, data, assumptions), viva_notes.md, historical_data.md
 screenshots/      dashboard screenshots
 ```
 
@@ -216,6 +269,16 @@ inside the 5 km area (in real NYS data 28 % were found outside the planned searc
 parameters illustrative (inspired by Koester's lost-person behaviour research, not exact ISRID figures). The
 distance model gives the last-seen square itself a low chance (people rarely stay exactly where they were last seen);
 real deployments would add an explicit "stayed put" probability. See §8 of the report.
+
+v3 (opt-in) addresses three of these on real terrain — a walking-time limit, an explicit stayed-put share and a
+probability that the person is outside the mapped area — but its behaviour and weather effects are assumptions, not
+fitted to data (we did not find a public dataset of Indian lost-person incidents). Further v3 limits: one region; the
+DEM is a surface model (includes canopy); OSM completeness is unverified; no live weather; the person is simulated.
+Decision support for trained responders, not a replacement for emergency services (India: call 112).
+
+**Data attribution (v3):** Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018,
+provided under COPERNICUS by the European Union and ESA · ESA WorldCover 10 m 2021 (CC BY 4.0) · © OpenStreetMap
+contributors (ODbL) · MapLibre GL JS (BSD-3-Clause). Details: [`data/regions/triund/SOURCES.md`](data/regions/triund/SOURCES.md).
 
 ## References
 

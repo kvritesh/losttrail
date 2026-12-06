@@ -16,7 +16,8 @@ expanding-square search and 11.7 % for a lawnmower sweep; both differences have 
 | Model mismatch (B) | 34.0 % vs 19.7 % vs 9.3 % |
 | 1 → 4 teams | Bayesian 20 % → 48 %; expanding square 17 % → 26 % |
 | Ablation | no travel cost −11.0 pp (significant); prob-only shortlist −4.3 pp (significant); prior / detection model / coordination variant: no significant change |
-| Tests | 58 passing (plus 29 scripted browser checks) |
+| Tests | 71 passing (plus 54 scripted browser checks, incl. an offline run) |
+| Real terrain (Triund, v3) | R1: Bayesian 34.7 % vs expanding square 12.7 % (+22.0 pp); R2a: v3 model 47.3 % vs v2 prior 39.7 % (+7.7 pp, CI +3.0 to +12.0); R2b (mismatch): 41.7 % vs 37.0 % (+4.7 pp, p = 0.049) |
 
 ## Equations to write on the board
 | | |
@@ -202,3 +203,51 @@ layer is off by default.
 ## Assumptions
 Stationary person · no false positives · independent passes · perfect map · person inside the grid · illustrative
 parameters · greedy (myopic) decisions.
+
+
+## Version 3 — demo script (3 minutes)
+1. **Mission** opens on the map of Triund: "Real terrain — Copernicus elevation, ESA land cover, OpenStreetMap trails;
+   the missing person is simulated." Point at the Data tab if asked what is real.
+2. **Load demonstration mission.** Red holds 50 % of the probability, amber the next 30 %. Point at how it follows
+   the trails towards Snowline Café and Laka, and stays out of the cliffs.
+3. Read **Next recommended action**: chance in the target cell, chance of spotting, walking time from the trailhead,
+   chance of a find along the route, and the runner-up / most-probable alternatives with their relative rates.
+4. **Click a cell**: probability, rank, comparison with its 8 neighbours, terrain facts, and the factors — distance,
+   terrain preference, walking-time limit, stayed-put share.
+5. **+30 min** twice: hatched searched cells, *Last update* explains what changed.
+6. **Edit** → change weather to snow or mark the person injured → **Compute**: the area shrinks towards the
+   last-seen point (slower, more likely to shelter).
+7. **3D** to show the relief; **Reasoning** tab for the agent loop, Bayes update and decision rule with numbers.
+8. **Evidence** → *On real terrain* table.
+
+## Version 3 — likely questions
+
+**Is the terrain really Triund?** Yes: Copernicus DEM GLO-30 elevation, ESA WorldCover 2021 land cover and OSM
+trails, roads, streams and names, processed into a 100 m grid in UTM zone 43N. Checks show streams lie in valleys and
+trails are passable. The DEM is a surface model, so forest cells include canopy height.
+
+**What is still simulated?** The missing person, every search outcome and the demonstration case. The behaviour and
+weather effects are assumptions; we did not find a public dataset of Indian lost-person incidents to fit them.
+
+**Did you change the agent?** No. The Bayes update, utility, candidates, A\*, coordination and simulation are the
+same; a test re-runs saved Experiment A scenarios and gets identical metrics. New behaviour is opt-in.
+
+**How does time since last seen enter?** Dijkstra gives the walking time from the last-seen point to every cell over
+the real terrain at the person's speed; cells further than the time they could have walked get little weight. Walking
+time = daylight hours × 0.5 + dark hours × 0.15 (torch) or 0.05 (no torch); darkness comes from sunset at Triund.
+
+**What is the probability outside the area?** The share of the distance model beyond the 7.5 km square in 36
+directions, limited by walking time. It is part of the total probability, so empty searches inside make it grow —
+the model never claims more certainty than it has.
+
+**Why cap the trail slope at 20°?** Trails switchback, so their gradient is gentler than the hillside. Without the
+cap trail walking was about 40 % too slow; with it the model takes 2.4 h from the Galu Devi trailhead to Triund.
+
+**Are the route percentages invented?** No: each is the share of the current probability within about 100 m of a
+named OSM route. They overlap, so they can add up to more than 100 %.
+
+**Why is R2b only borderline?** When the person wanders 30 % further than the model assumes, the time limit and
+stayed-put share are partly wrong, so the gain shrinks to +4.7 pp (CI +0.3 to +9.0). That is reported, not hidden.
+
+**Does it work offline?** Yes: the map, tiles, contours, OSM layers and MapLibre are local files; a browser check
+blocks every internet request and the demonstration still runs.

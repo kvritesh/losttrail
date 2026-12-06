@@ -434,6 +434,33 @@ if page == "Evidence":
                  f'person had been found, hour by hour. These are simulations on synthetic terrain, not field '
                  f'results.</div>')
 
+        reg_path = RESULTS / "region" / "summary.json"
+        if reg_path.exists():
+            reg = json.loads(reg_path.read_text(encoding="utf-8"))
+            ex = reg["experiments"]
+            html(ui.section("On real terrain: Triund, Himachal Pradesh",
+                            f"The same comparison on real elevation, land cover and mapped trails (Copernicus DEM, ESA "
+                            f"WorldCover, OpenStreetMap), {reg['n_scenarios']} paired scenarios. Teams start at the Galu "
+                            f"Devi trailhead; the missing person is simulated."))
+            r1 = ex["R1"]["found"]
+            html(ui.figures_row([(f"{r1['bayesian'] * 100:.0f} %", "found by LostTrail (Bayesian)", STRATEGY_COLORS["bayesian"]),
+                                 (f"{r1['expanding_square'] * 100:.0f} %", "found by Expanding square", STRATEGY_COLORS["expanding_square"]),
+                                 (f"{r1['lawnmower'] * 100:.0f} %", "found by Lawnmower sweep", STRATEGY_COLORS["lawnmower"])]))
+            rows = []
+            label = {"R1": "Original model (v2)", "R2a": "v3 mission model, model correct", "R2b": "v3 mission model, person wanders 30 % further"}
+            for k in ("R1", "R2a", "R2b"):
+                for c in ex[k]["comparisons"]:
+                    rows.append({"Experiment": label[k], "Comparison": f"{NAMES.get(c['a'], c['a'])} vs {NAMES.get(c['b'], c['b'])}",
+                                 "Found (a)": f"{ex[k]['found'][c['a']] * 100:.1f} %", "Found (b)": f"{ex[k]['found'][c['b']] * 100:.1f} %",
+                                 "Difference": f"{c['diff_pp']:+.1f} pp", "95 % CI": f"{c['ci_pp'][0]:+.1f} to {c['ci_pp'][1]:+.1f}",
+                                 "McNemar p": f"{c['mcnemar_p']:.2g}"})
+            st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+            html('<div class="lt-note" style="margin-top:6px">v3 = the Bayesian agent with the opt-in mission model '
+                 '(walking-time limit, stayed-put share, probability outside the area, person and weather inputs); v2 = '
+                 'the same agent with the original starting map. Absolute rates depend on the terrain and the 8-hour '
+                 'period; the paired differences are the meaningful result. Simulated people on real terrain, not field '
+                 'results.</div>')
+
         html(ui.section("Try it on the current scenario",
                         "Run LostTrail and a fixed search pattern on the scenario shown on the Benchmark page."))
         k1, k2 = st.columns([1, 3], vertical_alignment="bottom")
@@ -595,6 +622,26 @@ if page == "Method":
     html('<div class="lt-sub" style="margin:6px 0 14px;max-width:900px">On the map, <b>red</b> marks the smallest area '
          'that holds half of the probability and <b>amber</b> the next 30 %. As teams search, hatched ground shows '
          'where they have looked, and the colours move towards places that have not been searched yet.</div>')
+    html(ui.section("On real terrain: the v3 mission model",
+                    "The Mission page runs the same agent on real terrain around Triund. Each mission input changes "
+                    "the model in one documented way; all values below are model assumptions, not measurements."))
+    from losttrail import behaviour as bh
+    eff = pd.DataFrame([
+        {"Input": "Time since last seen, darkness, torch", "Effect": f"Walking time available = daylight hours x {bh.WALK_FRACTION['day']} + dark hours x {bh.WALK_FRACTION['night_torch']} (torch) or {bh.WALK_FRACTION['night']} (none); cells further than that in walking time get little weight"},
+        {"Input": "Age group", "Effect": "Chooses the behaviour profile (child, hiker, elderly): distance distribution and terrain preferences"},
+        {"Input": "Fitness", "Effect": f"Walking speed x {bh.FITNESS_SPEED['low']} / {bh.FITNESS_SPEED['average']} / {bh.FITNESS_SPEED['high']}"},
+        {"Input": "Hiking experience", "Effect": f"Trail preference x {bh.EXPERIENCE_TRAIL['novice']} / {bh.EXPERIENCE_TRAIL['some']} / {bh.EXPERIENCE_TRAIL['experienced']}"},
+        {"Input": "Injured", "Effect": f"Walking speed x {bh.INJURED_SPEED}; stayed-put share +{bh.STAY_INJURED}"},
+        {"Input": "Warm layers or shelter", "Effect": f"In bad weather, stayed-put share +{bh.STAY_SHELTER_BAD_WEATHER}"},
+        {"Input": "Bright clothing", "Effect": f"Searchers' sweep width x {bh.BRIGHT_CLOTHING_SWEEP}"},
+        {"Input": "Weather (rain / fog / snow)", "Effect": "Walking time x " + " / ".join(f"{bh.WEATHER[w][0]}" for w in ("rain", "fog", "snow")) + "; sweep width x " + " / ".join(f"{bh.WEATHER[w][1]}" for w in ("rain", "fog", "snow")) + "; stayed-put +" + " / ".join(f"{bh.WEATHER[w][2]}" for w in ("rain", "fog", "snow"))},
+        {"Input": "Roads and villages", "Effect": f"Probability x {bh.BUILT_ROAD_AFFINITY}: someone who reaches one is usually no longer missing"},
+        {"Input": "Mapped area edge", "Effect": "Probability outside the 7.5 km square, from the distance model in 36 directions limited by walking time; it grows as searches inside find nothing"},
+    ])
+    st.dataframe(eff, hide_index=True, use_container_width=True)
+    html('<div class="lt-note">Data: Copernicus DEM GLO-30 (30 m surface model), ESA WorldCover 10 m 2021 (CC BY 4.0), '
+         'OpenStreetMap (ODbL). Model grid 75 x 75 cells of 100 m in UTM zone 43N. Details: docs/model_v3.md and '
+         'data/regions/triund/SOURCES.md.</div>')
     with st.expander("Technical reference — equations, interactive examples and assumptions"):
         html('<div class="lt-note" style="margin-bottom:6px">For evaluators and technical readers. LostTrail is a '
              'model-based, utility-based AI agent (Bayesian belief state, expected-utility decisions, Dijkstra and A* '
