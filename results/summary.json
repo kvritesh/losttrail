@@ -1,130 +1,385 @@
 {
   "A": {
-    "bayesian": {
-      "success_rate": 0.31,
-      "mean_time_min": 399.546,
-      "median_time_min": 480.0,
-      "mean_time_if_found": 220.47096774193548,
-      "auc": 0.16766666666666666,
-      "mean_distance_km": 42.1735,
-      "mean_revisits": 194.11
-    },
-    "expanding_square": {
-      "success_rate": 0.23,
-      "mean_time_min": 411.95609999999994,
-      "median_time_min": 480.0,
-      "mean_time_if_found": 184.15695652173912,
-      "auc": 0.14168750000000002,
-      "mean_distance_km": 37.5985,
-      "mean_revisits": 208.99
-    },
-    "lawnmower": {
-      "success_rate": 0.1,
-      "mean_time_min": 446.41839999999996,
-      "median_time_min": 480.0,
-      "mean_time_if_found": 144.184,
-      "auc": 0.06989583333333334,
-      "mean_distance_km": 33.42139999999999,
-      "mean_revisits": 39.19
+    "strategies": {
+      "bayesian": {
+        "n": 300,
+        "success_rate": 0.39666666666666667,
+        "auc": 0.2486060416666667,
+        "mean_time_min": 360.6691,
+        "mean_time_if_found": 179.16579831932773,
+        "mean_distance_km": 41.03556666666667,
+        "mean_revisits": 160.04
+      },
+      "expanding_square": {
+        "n": 300,
+        "success_rate": 0.2833333333333333,
+        "auc": 0.15747548611111112,
+        "mean_time_min": 404.41176666666667,
+        "mean_time_if_found": 213.21800000000002,
+        "mean_distance_km": 37.409333333333336,
+        "mean_revisits": 208.04
+      },
+      "lawnmower": {
+        "n": 300,
+        "success_rate": 0.11666666666666667,
+        "auc": 0.07410520833333333,
+        "mean_time_min": 444.4295,
+        "mean_time_if_found": 175.10999999999999,
+        "mean_distance_km": 34.0103,
+        "mean_revisits": 40.95666666666666
+      }
     },
     "tests": [
       {
-        "vs": "lawnmower",
-        "only_bayesian_found": 24,
-        "only_lawnmower_found": 3,
-        "mcnemar_p": 4.9233436584472656e-05,
-        "wilcoxon_p": 0.0016047403869176192,
-        "median_time_diff_min": 0.0
+        "a": "bayesian",
+        "b": "expanding_square",
+        "n": 300,
+        "success_diff": 0.11333333333333333,
+        "success_diff_ci": [
+          0.06666666666666667,
+          0.16
+        ],
+        "auc_diff": 0.09113055555555555,
+        "auc_diff_ci": [
+          0.05884115451388888,
+          0.12399029513888887
+        ],
+        "only_a_found": 46,
+        "only_b_found": 12,
+        "mcnemar_p": 8.219663963332515e-06,
+        "wilcoxon_p": 5.425441423532529e-08
       },
       {
-        "vs": "expanding_square",
-        "only_bayesian_found": 12,
-        "only_expanding_square_found": 4,
-        "mcnemar_p": 0.076812744140625,
-        "wilcoxon_p": 0.045415396555731846,
-        "median_time_diff_min": 0.0
+        "a": "bayesian",
+        "b": "lawnmower",
+        "n": 300,
+        "success_diff": 0.28,
+        "success_diff_ci": [
+          0.22,
+          0.34
+        ],
+        "auc_diff": 0.17450083333333336,
+        "auc_diff_ci": [
+          0.13716166840277777,
+          0.21353996874999992
+        ],
+        "only_a_found": 96,
+        "only_b_found": 12,
+        "mcnemar_p": 1.957749983491244e-17,
+        "wilcoxon_p": 4.794868888650494e-15
       }
     ],
     "by_profile": {
       "bayesian": {
-        "child": 0.294,
-        "elderly": 0.424,
-        "hiker": 0.212
+        "child": 0.35,
+        "elderly": 0.62,
+        "hiker": 0.22
       },
       "expanding_square": {
-        "child": 0.206,
-        "elderly": 0.424,
-        "hiker": 0.061
+        "child": 0.31,
+        "elderly": 0.48,
+        "hiker": 0.06
       },
       "lawnmower": {
-        "child": 0.088,
-        "elderly": 0.091,
-        "hiker": 0.121
+        "child": 0.1,
+        "elderly": 0.12,
+        "hiker": 0.13
       }
     }
   },
   "B": {
-    "bayesian": {
-      "success_rate": 0.27,
-      "mean_time_min": 405.2222,
-      "median_time_min": 480.0,
-      "mean_time_if_found": 203.04518518518515,
-      "auc": 0.1558125,
-      "mean_distance_km": 42.829699999999995,
-      "mean_revisits": 198.7
-    },
-    "expanding_square": {
-      "success_rate": 0.22,
-      "mean_time_min": 429.02600000000007,
-      "median_time_min": 480.0,
-      "mean_time_if_found": 248.29999999999998,
-      "auc": 0.10620833333333334,
-      "mean_distance_km": 39.00749999999999,
-      "mean_revisits": 216.99
-    },
-    "lawnmower": {
-      "success_rate": 0.1,
-      "mean_time_min": 441.7245,
-      "median_time_min": 480.0,
-      "mean_time_if_found": 97.24499999999999,
-      "auc": 0.07975,
-      "mean_distance_km": 33.175,
-      "mean_revisits": 39.57
+    "strategies": {
+      "bayesian": {
+        "n": 300,
+        "success_rate": 0.34,
+        "auc": 0.1922186111111111,
+        "mean_time_min": 387.7350666666666,
+        "mean_time_if_found": 208.6325490196079,
+        "mean_distance_km": 43.62603333333334,
+        "mean_revisits": 169.78333333333333
+      },
+      "expanding_square": {
+        "n": 300,
+        "success_rate": 0.19666666666666666,
+        "auc": 0.10993770833333334,
+        "mean_time_min": 427.2299,
+        "mean_time_if_found": 211.67745762711863,
+        "mean_distance_km": 39.174033333333334,
+        "mean_revisits": 218.19666666666666
+      },
+      "lawnmower": {
+        "n": 300,
+        "success_rate": 0.09333333333333334,
+        "auc": 0.0664425,
+        "mean_time_min": 448.1076000000001,
+        "mean_time_if_found": 138.2957142857143,
+        "mean_distance_km": 34.235033333333334,
+        "mean_revisits": 41.47666666666667
+      }
     },
     "tests": [
       {
-        "vs": "lawnmower",
-        "only_bayesian_found": 23,
-        "only_lawnmower_found": 6,
-        "mcnemar_p": 0.002315700054168701,
-        "wilcoxon_p": 0.05479964256414247,
-        "median_time_diff_min": 0.0
+        "a": "bayesian",
+        "b": "expanding_square",
+        "n": 300,
+        "success_diff": 0.14333333333333334,
+        "success_diff_ci": [
+          0.09333333333333334,
+          0.19
+        ],
+        "auc_diff": 0.08228090277777778,
+        "auc_diff_ci": [
+          0.053493218749999995,
+          0.1117217378472222
+        ],
+        "only_a_found": 52,
+        "only_b_found": 9,
+        "mcnemar_p": 1.802802378388091e-08,
+        "wilcoxon_p": 1.0667995719831182e-07
       },
       {
-        "vs": "expanding_square",
-        "only_bayesian_found": 9,
-        "only_expanding_square_found": 4,
-        "mcnemar_p": 0.266845703125,
-        "wilcoxon_p": 0.028485956184747342,
-        "median_time_diff_min": 0.0
+        "a": "bayesian",
+        "b": "lawnmower",
+        "n": 300,
+        "success_diff": 0.24666666666666667,
+        "success_diff_ci": [
+          0.19,
+          0.30666666666666664
+        ],
+        "auc_diff": 0.12577611111111112,
+        "auc_diff_ci": [
+          0.08757423784722222,
+          0.16397612673611106
+        ],
+        "only_a_found": 87,
+        "only_b_found": 13,
+        "mcnemar_p": 1.312981552203585e-14,
+        "wilcoxon_p": 3.6569810561797276e-09
       }
     ],
     "by_profile": {
       "bayesian": {
-        "child": 0.206,
-        "elderly": 0.455,
-        "hiker": 0.152
+        "child": 0.35,
+        "elderly": 0.44,
+        "hiker": 0.23
       },
       "expanding_square": {
-        "child": 0.176,
-        "elderly": 0.364,
-        "hiker": 0.121
+        "child": 0.19,
+        "elderly": 0.33,
+        "hiker": 0.07
       },
       "lawnmower": {
-        "child": 0.088,
-        "elderly": 0.121,
-        "hiker": 0.091
+        "child": 0.1,
+        "elderly": 0.09,
+        "hiker": 0.09
       }
+    }
+  },
+  "ablation": {
+    "variants": {
+      "distance_only_prior": {
+        "n": 300,
+        "success_rate": 0.3933333333333333,
+        "auc": 0.256138125,
+        "mean_time_min": 357.0537,
+        "mean_time_if_found": 167.42466101694916,
+        "mean_distance_km": 39.69286666666667,
+        "mean_revisits": 146.72333333333333
+      },
+      "exclusive_coordination": {
+        "n": 300,
+        "success_rate": 0.39,
+        "auc": 0.2513547916666667,
+        "mean_time_min": 359.3497,
+        "mean_time_if_found": 170.6402564102564,
+        "mean_distance_km": 40.38856666666666,
+        "mean_revisits": 153.75
+      },
+      "full": {
+        "n": 300,
+        "success_rate": 0.39666666666666667,
+        "auc": 0.2486060416666667,
+        "mean_time_min": 360.6691,
+        "mean_time_if_found": 179.16579831932773,
+        "mean_distance_km": 41.03556666666667,
+        "mean_revisits": 160.04
+      },
+      "naive_detection": {
+        "n": 300,
+        "success_rate": 0.3933333333333333,
+        "auc": 0.2309940972222222,
+        "mean_time_min": 369.12283333333335,
+        "mean_time_if_found": 198.10889830508472,
+        "mean_distance_km": 40.03413333333333,
+        "mean_revisits": 111.37666666666667
+      },
+      "no_travel_cost": {
+        "n": 300,
+        "success_rate": 0.2866666666666667,
+        "auc": 0.17378666666666664,
+        "mean_time_min": 396.5824,
+        "mean_time_if_found": 189.00837209302327,
+        "mean_distance_km": 46.55406666666667,
+        "mean_revisits": 273.1
+      },
+      "prob_only_shortlist": {
+        "n": 300,
+        "success_rate": 0.35333333333333333,
+        "auc": 0.21416777777777782,
+        "mean_time_min": 377.19946666666664,
+        "mean_time_if_found": 189.05509433962266,
+        "mean_distance_km": 40.9409,
+        "mean_revisits": 192.37333333333333
+      }
+    },
+    "tests": [
+      {
+        "a": "full",
+        "b": "no_travel_cost",
+        "n": 300,
+        "success_diff": 0.11,
+        "success_diff_ci": [
+          0.07,
+          0.15333333333333332
+        ],
+        "auc_diff": 0.07481937500000001,
+        "auc_diff_ci": [
+          0.05019236284722222,
+          0.10089830381944444
+        ],
+        "only_a_found": 40,
+        "only_b_found": 7,
+        "mcnemar_p": 1.0709118214435875e-06,
+        "wilcoxon_p": 3.2154831958970397e-09
+      },
+      {
+        "a": "full",
+        "b": "naive_detection",
+        "n": 300,
+        "success_diff": 0.0033333333333333335,
+        "success_diff_ci": [
+          -0.043333333333333335,
+          0.05
+        ],
+        "auc_diff": 0.017611944444444444,
+        "auc_diff_ci": [
+          -0.002306319444444445,
+          0.038644760416666646
+        ],
+        "only_a_found": 25,
+        "only_b_found": 24,
+        "mcnemar_p": 1.0,
+        "wilcoxon_p": 0.3509891226365004
+      },
+      {
+        "a": "full",
+        "b": "distance_only_prior",
+        "n": 300,
+        "success_diff": 0.0033333333333333335,
+        "success_diff_ci": [
+          -0.02666666666666667,
+          0.03333333333333333
+        ],
+        "auc_diff": -0.007532083333333336,
+        "auc_diff_ci": [
+          -0.022817137152777778,
+          0.00763329513888883
+        ],
+        "only_a_found": 12,
+        "only_b_found": 11,
+        "mcnemar_p": 1.0,
+        "wilcoxon_p": 0.11441354333719596
+      },
+      {
+        "a": "full",
+        "b": "prob_only_shortlist",
+        "n": 300,
+        "success_diff": 0.043333333333333335,
+        "success_diff_ci": [
+          0.006666666666666667,
+          0.08
+        ],
+        "auc_diff": 0.03443826388888889,
+        "auc_diff_ci": [
+          0.015714256944444442,
+          0.05465581597222222
+        ],
+        "only_a_found": 22,
+        "only_b_found": 9,
+        "mcnemar_p": 0.029449373483657837,
+        "wilcoxon_p": 0.00488089480654067
+      },
+      {
+        "a": "full",
+        "b": "exclusive_coordination",
+        "n": 300,
+        "success_diff": 0.006666666666666667,
+        "success_diff_ci": [
+          -0.016666666666666666,
+          0.03
+        ],
+        "auc_diff": -0.0027487500000000008,
+        "auc_diff_ci": [
+          -0.014488020833333335,
+          0.008981574652777772
+        ],
+        "only_a_found": 7,
+        "only_b_found": 5,
+        "mcnemar_p": 0.7744140625,
+        "wilcoxon_p": 0.6135220230534556
+      }
+    ]
+  },
+  "sensitivity": {
+    "budget_h=4.0": {
+      "bayesian": 0.23,
+      "expanding_square": 0.18,
+      "lawnmower": 0.07
+    },
+    "budget_h=8.0": {
+      "bayesian": 0.36,
+      "expanding_square": 0.23,
+      "lawnmower": 0.1
+    },
+    "budget_h=12.0": {
+      "bayesian": 0.47,
+      "expanding_square": 0.34,
+      "lawnmower": 0.11
+    },
+    "mismatch=0.0": {
+      "bayesian": 0.36,
+      "expanding_square": 0.23,
+      "lawnmower": 0.1
+    },
+    "mismatch=0.3": {
+      "bayesian": 0.33,
+      "expanding_square": 0.22,
+      "lawnmower": 0.1
+    },
+    "mismatch=0.6": {
+      "bayesian": 0.27,
+      "expanding_square": 0.17,
+      "lawnmower": 0.09
+    },
+    "teams=1.0": {
+      "bayesian": 0.2,
+      "expanding_square": 0.17,
+      "lawnmower": 0.0
+    },
+    "teams=2.0": {
+      "bayesian": 0.29,
+      "expanding_square": 0.21,
+      "lawnmower": 0.06
+    },
+    "teams=3.0": {
+      "bayesian": 0.36,
+      "expanding_square": 0.23,
+      "lawnmower": 0.1
+    },
+    "teams=4.0": {
+      "bayesian": 0.48,
+      "expanding_square": 0.26,
+      "lawnmower": 0.11
     }
   }
 }

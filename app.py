@@ -1,5 +1,6 @@
 """LostTrail command centre (Streamlit).  Run:  streamlit run app.py"""
 import json
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -94,8 +95,26 @@ def belief_fig(sim, reveal, title="Belief map  P(person in cell)  — log scale"
     fig = go.Figure(go.Heatmap(z=z, colorscale="Inferno", zmin=-7, zmax=float(np.nanmax(z)),
                                colorbar=dict(title="log₁₀ P", thickness=12),
                                customdata=p, hovertemplate="row %{y}, col %{x}<br>P = %{customdata:.2e}<extra></extra>"))
+    # Probability-containment contours: smallest areas holding 50 % and 90 % of the belief.
+    fig.add_trace(go.Contour(z=containment(p), contours=dict(start=0.5, end=0.9, size=0.4, coloring="lines",
+                                                             showlabels=True, labelfont=dict(color="white", size=10)),
+                             line=dict(color="white", width=1.5, dash="dot"), showscale=False, hoverinfo="skip",
+                             name="50 % / 90 % containment", showlegend=True))
     _overlay(fig, sim, reveal, show_paths=False)
     return _layout(fig, title)
+
+
+def containment(p):
+    """For each cell, the total probability of all cells at least as likely (rank-cumulative mass)."""
+    flat = p.ravel()
+    order = np.argsort(-flat)
+    cum = np.empty_like(flat)
+    cum[order] = np.cumsum(flat[order])
+    return cum.reshape(p.shape)
+
+
+def area_km2(p, mass, cell_km2):
+    return float((containment(p) <= mass).sum() * cell_km2)
 
 
 def series_fig(sims, key, title, ytitle):
@@ -116,7 +135,8 @@ def kpis(sim, cols):
     shown_t = sim.found_time if sim.outcome == "FOUND" else min(sim.t, cfg.t_max)
     vals = [("Status", status), ("Mission time", f"{shown_t:.0f} / {cfg.t_max:.0f} min"),
             ("Cumulative POS", f"{b.pos_cum:.3f}"), ("Max cell P", f"{b.max_p:.4f}"),
-            ("Entropy", f"{b.entropy:.2f} bits"), ("Searches", f"{len(sim.trace)}")]
+            ("Entropy", f"{b.entropy:.2f} bits"),
+            ("90 % area", f"{area_km2(b.p, 0.9, (cfg.cell_m / 1000) ** 2):.1f} km²")]
     for col, (k, v) in zip(cols, vals):
         col.metric(k, v)
 
@@ -150,20 +170,36 @@ tab_live, tab_h2h, tab_exp, tab_how = st.tabs(["🛰️ Live mission", "⚔️ H
 # ---------------- live mission ----------------
 with tab_live:
     sim = get_sim("live", seed, profile, mismatch, strategy, cfg)
-    b1, b2, b3, b4, _ = st.columns([1, 1, 1, 1, 3])
+    b1, b2, b3, b4, b5, _ = st.columns([1, 1, 1.2, 1, 1, 2])
     if b1.button("▶ Step", use_container_width=True):
         sim.step()
     if b2.button("⏩ +30 min", use_container_width=True):
         sim.run_until(sim.t + 30)
-    if b3.button("⏭ Run to end", use_container_width=True):
+    animate = b3.button("🎬 Animate 2 h", use_container_width=True)
+    if b4.button("⏭ Run to end", use_container_width=True):
         sim.run()
-    if b4.button("↺ Reset", use_container_width=True):
+    if b5.button("↺ Reset", use_container_width=True):
         st.session_state.pop("live_sig", None)
         st.rerun()
-    kpis(sim, st.columns(6))
-    c1, c2 = st.columns(2)
-    c1.plotly_chart(terrain_fig(sim, reveal), use_container_width=True, key="terrain")
-    c2.plotly_chart(belief_fig(sim, reveal), use_container_width=True, key="belief")
+    kpi_box, map_box = st.empty(), st.empty()
+
+    def render_live(frame):
+        with kpi_box.container():
+            kpis(sim, st.columns(6))
+        with map_box.container():
+            c1, c2 = st.columns(2)
+            c1.plotly_chart(terrain_fig(sim, reveal), use_container_width=True, key=f"terrain{frame}")
+            c2.plotly_chart(belief_fig(sim, reveal), use_container_width=True, key=f"belief{frame}")
+
+    if animate:  # 24 frames of 5 mission-minutes: teams move and the belief map updates live
+        for frame in range(1, 25):
+            if sim.done:
+                break
+            sim.run_until(sim.t + 5)
+            render_live(frame)
+            time.sleep(0.12)
+    else:
+        render_live(0)
 
     d1, d2 = st.columns([1.1, 1])
     with d1:
@@ -227,11 +263,11 @@ with tab_exp:
         meta = json.loads((RESULTS / "run_meta.json").read_text())
         exp = st.radio("Experiment", ["A", "B"], horizontal=True,
                        format_func=lambda e: "A — agent model correct" if e == "A" else "B — model mismatch (+30 %)")
-        s = summary[exp]
+        s = summary[exp]["strategies"]
         cols = st.columns(3)
         for col, k in zip(cols, NAMES):
-            col.metric(NAMES[k], f"{s[k]['success_rate']:.0%} found",
-                       f"mean {s[k]['mean_time_min']:.0f} min · AUC {s[k]['auc']:.3f}", delta_color="off")
+            col.metric(NAMES[k], f"{s[k]['success_rate']:.1%} found",
+                       f"AUC {s[k]['auc']:.3f} · {s[k]['mean_distance_km']:.0f} km walked", delta_color="off")
         df = pd.read_csv(RESULTS / f"experiment_{exp}.csv")
         grid = np.linspace(0, 480, 241)
         fig = go.Figure()
@@ -241,19 +277,32 @@ with tab_exp:
             fig.add_trace(go.Scatter(x=grid / 60, y=[(times <= g).sum() / n * 100 for g in grid],
                                      line=dict(color=color, width=2.5 if k == "bayesian" else 1.8, shape="hv"),
                                      name=NAMES[k]))
-        fig.update_layout(template="plotly_dark", height=380, paper_bgcolor="#0E1117", plot_bgcolor="#0E1117",
+        fig.update_layout(template="plotly_dark", height=360, paper_bgcolor="#0E1117", plot_bgcolor="#0E1117",
                           title=f"Detection curve — {meta['n_scenarios']} paired scenarios",
                           xaxis_title="mission time (hours)", yaxis_title="found (%)",
                           margin=dict(l=5, r=5, t=40, b=5))
-        st.plotly_chart(fig, use_container_width=True, key="chart5")
-        st.markdown("##### Paired statistical tests (same terrain, person and detection luck)")
-        st.dataframe(pd.DataFrame([{"Bayesian vs": NAMES[t["vs"]], "only Bayesian found": t["only_bayesian_found"],
-                                    "only rival found": t[f"only_{t['vs']}_found"],
-                                    "McNemar p": f"{t['mcnemar_p']:.2g}", "Wilcoxon p": f"{t['wilcoxon_p']:.2g}"}
-                                   for t in s["tests"]]), hide_index=True, use_container_width=True)
-        st.caption(f"Master seed {meta['master_seed']} · {meta['n_scenarios']} scenarios · "
-                   f"{meta['config']['n_teams']} teams · {meta['config']['t_max'] / 60:.0f} h budget · "
-                   f"generated {meta['timestamp']}")
+        st.plotly_chart(fig, use_container_width=True, key="exp_curve")
+        st.markdown("##### Paired comparisons (same terrain, person and detection luck)")
+        st.dataframe(pd.DataFrame([{
+            "Bayesian vs": NAMES[t["b"]],
+            "success diff": f"{t['success_diff']:+.1%}",
+            "95 % CI": f"({t['success_diff_ci'][0]:+.1%}, {t['success_diff_ci'][1]:+.1%})",
+            "AUC diff": f"{t['auc_diff']:+.3f}",
+            "AUC 95 % CI": f"({t['auc_diff_ci'][0]:+.3f}, {t['auc_diff_ci'][1]:+.3f})",
+            "McNemar p": f"{t['mcnemar_p']:.2g}", "Wilcoxon p": f"{t['wilcoxon_p']:.2g}"}
+            for t in summary[exp]["tests"]]), hide_index=True, use_container_width=True)
+        st.caption(f"Evaluation master seed {meta['eval_master_seed']} (design tuned on separate seed "
+                   f"{meta['dev_master_seed']}) · {meta['n_scenarios']} scenarios · {meta['config']['n_teams']} teams · "
+                   f"{meta['config']['t_max'] / 60:.0f} h budget · generated {meta['timestamp']}")
+        a1, a2 = st.columns(2)
+        if (RESULTS / "figures" / "ablation.png").exists():
+            a1.markdown("##### Ablation study")
+            a1.image(str(RESULTS / "figures" / "ablation.png"), use_container_width=True)
+            a1.caption("Each bar removes one component from the full agent; error bars are paired bootstrap 95 % CIs.")
+        if (RESULTS / "figures" / "sensitivity.png").exists():
+            a2.markdown("##### Sensitivity analysis")
+            a2.image(str(RESULTS / "figures" / "sensitivity.png"), use_container_width=True)
+            a2.caption(f"{meta['n_sensitivity']} scenarios per point.")
 
 # ---------------- how it works ----------------
 with tab_how:
@@ -274,8 +323,10 @@ Agent type: **model-based, utility-based** (keeps a belief over the hidden state
 #### Agent loop
 1. **Perceive** the search outcome of the cell a team entered
 2. **Update** the belief with Bayes' rule
-3. **Decide** the target with the highest expected detection per minute (A* travel time)
-4. **Act**: move along the A* path, searching every cell
+3. **Coordinate**: cells other teams will search are discounted to P·(1 − pd), the probability expected after their search
+4. **Shortlist** candidates: top-K by P·pd plus top-K by P·pd / T, with T for every cell from one Dijkstra run
+5. **Decide** the candidate with the highest expected detection per minute (exact A* path)
+6. **Act**: move along the A* path, searching every cell
 """)
     with b:
         st.markdown("#### Key equations")
@@ -287,5 +338,7 @@ Agent type: **model-based, utility-based** (keeps a belief over the hidden state
         st.latex(r"P'(s)=\frac{P(s)(1-p_d)}{1-P(s)p_d},\qquad P'(c)=\frac{P(c)}{1-P(s)p_d}")
         st.markdown("Utility of a candidate path")
         st.latex(r"U=\frac{\sum_{x\in\text{path}}P(x)\,p_d(x)}{T_{A^*}(\text{path})}")
+        st.markdown("Expected-posterior coordination (cells planned by other teams)")
+        st.latex(r"\tilde P(x)=P(x)\,\bigl(1-p_d(x)\bigr)")
         st.markdown("Cumulative probability of success")
         st.latex(r"POS=1-\prod_k\bigl(1-P_k(s_k)\,p_d(s_k)\bigr)")

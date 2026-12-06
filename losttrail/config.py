@@ -38,3 +38,10 @@ class SimConfig:
     utility_eps: float = 1e-7   # stop if no action has meaningful utility
     cliff_percentile: float = 95.0  # steepest 5 % of cells are impassable cliffs
     river_penalty_min: float = 10.0  # extra minutes to cross a river cell (no penalty on a trail ford)
+
+    # --- Bayesian agent design options (alternatives exist for the ablation study) ---
+    candidates: str = "travel"       # "travel": shortlist top-K by P*pd AND top-K by P*pd/T (Dijkstra); "prob": P*pd only
+    utility: str = "rate"            # "rate": expected detections per minute; "greedy": most probable cell, ignore travel
+    detection_model: str = "bayes"   # "bayes": imperfect detection (pd < 1); "naive": assume pd = 1 (cells eliminated)
+    coordination: str = "discount"   # "discount": cells planned by other teams x (1 - pd); "exclude": set to zero
+    prior_terrain: bool = True       # False: distance-only prior (ignores trails, rivers, slopes, vegetation)

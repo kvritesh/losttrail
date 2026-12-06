@@ -1,65 +1,123 @@
-"""Paired, reproducible comparison of search strategies.
+"""Paired, reproducible experiments (parallel).
 
-    python -m experiments.run_experiments --n 100
+    python -m experiments.run_experiments --suite all
 
-Experiment A: agent's model is correct (mismatch = 0).
-Experiment B: robustness - the person follows a different profile than assumed (mismatch = 0.3).
-Every strategy faces the same terrain, person and detection random numbers in each scenario.
+Suites
+  dev          design-tuning runs on SEPARATE seeds (master seed 7) - never used for reported results
+  main         Experiment A (model correct) and B (model mismatch +30 %), 3 strategies, 300 scenarios
+  ablation     the Bayesian agent with one component removed at a time, 300 scenarios
+  sensitivity  success vs number of teams, time budget and mismatch level, 100 scenarios per cell
+
+Every strategy/variant in a scenario faces the same terrain, hidden person and detection random numbers.
 """
 import argparse
 import json
 import subprocess
 import time
+from dataclasses import replace
+from multiprocessing import Pool, cpu_count
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from losttrail.agents import AGENTS
 from losttrail.config import SimConfig
 from losttrail.simulation import Simulation, make_scenario
 
-MASTER_SEED = 2026
+EVAL_SEED, DEV_SEED = 2026, 7
 PROFILE_CYCLE = ("child", "hiker", "elderly")
+STRATEGIES = ("bayesian", "expanding_square", "lawnmower")
 RESULTS = Path(__file__).resolve().parent.parent / "results"
 
+# name -> (agent, config overrides).  "full" is the agent as shipped.
+ABLATIONS = {
+    "full": ("bayesian", {}),
+    "no_travel_cost": ("bayesian", {"utility": "greedy"}),
+    "naive_detection": ("bayesian", {"detection_model": "naive"}),
+    "distance_only_prior": ("bayesian", {"prior_terrain": False}),
+    "prob_only_shortlist": ("bayesian", {"candidates": "prob"}),
+    "exclusive_coordination": ("bayesian", {"coordination": "exclude"}),
+}
 
-def scenario_seeds(n):
-    return [int(s.generate_state(1)[0]) for s in np.random.SeedSequence(MASTER_SEED).spawn(n)]
+
+def scenario_seeds(master, n):
+    return [int(s.generate_state(1)[0]) for s in np.random.SeedSequence(master).spawn(n)]
 
 
-def run(n, mismatch, cfg):
-    rows = []
-    for i, seed in enumerate(scenario_seeds(n)):
-        sc = make_scenario(seed, PROFILE_CYCLE[i % 3], mismatch, cfg)
-        for name in AGENTS:
-            m = Simulation(sc, name, cfg).run().metrics()
-            m["scenario"] = i
-            rows.append(m)
-        if (i + 1) % 10 == 0:
-            print(f"  mismatch={mismatch}: {i + 1}/{n} scenarios")
-    return pd.DataFrame(rows)
+def _episode(job):
+    i, seed, mismatch, agent, overrides, label, extra = job
+    cfg = replace(SimConfig(), **overrides)
+    sc = make_scenario(seed, PROFILE_CYCLE[i % 3], mismatch, cfg)
+    m = Simulation(sc, agent, cfg).run().metrics()
+    m.update(scenario=i, variant=label, **extra)
+    return m
+
+
+def run_jobs(jobs, processes):
+    with Pool(processes) as pool:
+        rows = pool.map(_episode, jobs, chunksize=4)
+    return pd.DataFrame(rows).sort_values(["scenario", "variant"]).reset_index(drop=True)
+
+
+def suite_main(n, master=EVAL_SEED):
+    seeds = scenario_seeds(master, n)
+    out = {}
+    for label, mm in (("A", 0.0), ("B", 0.3)):
+        out[label] = [(i, s, mm, a, {}, a, {}) for i, s in enumerate(seeds) for a in STRATEGIES]
+    return out
+
+
+def suite_ablation(n, master=EVAL_SEED, mismatch=0.0):
+    seeds = scenario_seeds(master, n)
+    jobs = [(i, s, mismatch, a, ov, name, {}) for i, s in enumerate(seeds) for name, (a, ov) in ABLATIONS.items()]
+    return {"ablation": jobs}
+
+
+def suite_sensitivity(n, master=EVAL_SEED):
+    seeds = scenario_seeds(master, n)
+    grid = [("teams", v, {"n_teams": v}, 0.0) for v in (1, 2, 3, 4)] + \
+           [("budget_h", v, {"t_max": v * 60.0}, 0.0) for v in (4, 8, 12)] + \
+           [("mismatch", v, {}, v) for v in (0.0, 0.3, 0.6)]
+    jobs = [(i, s, mm, a, ov, a, {"factor": f, "level": lv})
+            for f, lv, ov, mm in grid for i, s in enumerate(seeds) for a in STRATEGIES]
+    return {"sensitivity": jobs}
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--n", type=int, default=100)
+    ap.add_argument("--suite", default="all", choices=["dev", "main", "ablation", "sensitivity", "all"])
+    ap.add_argument("--n", type=int, default=300, help="scenarios for main/ablation")
+    ap.add_argument("--n-sens", type=int, default=100, help="scenarios per sensitivity cell")
+    ap.add_argument("--processes", type=int, default=max(1, cpu_count() - 2))
     args = ap.parse_args()
-    cfg = SimConfig()
     RESULTS.mkdir(exist_ok=True)
     t0 = time.time()
-    for label, mismatch in (("A", 0.0), ("B", 0.3)):
-        df = run(args.n, mismatch, cfg)
-        df.to_csv(RESULTS / f"experiment_{label}.csv", index=False)
-    try:
-        commit = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()
-    except Exception:
-        commit = "uncommitted"
-    meta = {"master_seed": MASTER_SEED, "n_scenarios": args.n, "config": cfg.__dict__,
-            "strategies": list(AGENTS), "git_commit": commit, "runtime_s": round(time.time() - t0, 1),
-            "timestamp": time.strftime("%Y-%m-%d %H:%M:%S")}
-    (RESULTS / "run_meta.json").write_text(json.dumps(meta, indent=2))
-    print(f"done in {meta['runtime_s']} s")
+    suites = {}
+    if args.suite == "dev":
+        suites.update({"dev_" + k: v for k, v in suite_ablation(60, DEV_SEED).items()})
+        suites.update({"dev_mismatch_" + k: v for k, v in suite_ablation(60, DEV_SEED, 0.3).items()})
+    if args.suite in ("main", "all"):
+        suites.update({f"experiment_{k}": v for k, v in suite_main(args.n).items()})
+    if args.suite in ("ablation", "all"):
+        suites.update(suite_ablation(args.n))
+    if args.suite in ("sensitivity", "all"):
+        suites.update(suite_sensitivity(args.n_sens))
+    for name, jobs in suites.items():
+        t1 = time.time()
+        df = run_jobs(jobs, args.processes)
+        df.to_csv(RESULTS / f"{name}.csv", index=False)
+        print(f"{name}: {len(jobs)} episodes in {time.time() - t1:.0f} s")
+    if args.suite != "dev":
+        try:
+            commit = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()
+        except Exception:
+            commit = "unknown"
+        meta = {"eval_master_seed": EVAL_SEED, "dev_master_seed": DEV_SEED, "n_scenarios": args.n,
+                "n_sensitivity": args.n_sens, "config": SimConfig().__dict__, "strategies": list(STRATEGIES),
+                "ablations": {k: v[1] for k, v in ABLATIONS.items()}, "code_commit": commit,
+                "runtime_s": round(time.time() - t0, 1), "timestamp": time.strftime("%Y-%m-%d %H:%M:%S")}
+        (RESULTS / "run_meta.json").write_text(json.dumps(meta, indent=2))
+    print(f"total {time.time() - t0:.0f} s")
 
 
 if __name__ == "__main__":

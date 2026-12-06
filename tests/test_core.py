@@ -130,3 +130,52 @@ def test_utility_prefers_close_cell_over_slightly_more_probable_far_cell(scenari
     cands = sim.agent.last_decision
     assert cands == sorted(cands, key=lambda d: (-d["U"], d["T"]))
     assert all(d["U"] == pytest.approx(d["gain"] / d["T"]) for d in cands)
+
+
+# ---------- upgrades: Dijkstra field, ablation switches ----------
+
+def test_dijkstra_field_matches_astar(scenario):
+    from losttrail.pathfinding import travel_times
+    t = scenario.terrain
+    times = travel_times(t, t.base)
+    reach = np.argwhere(t.reachable)
+    rng = np.random.default_rng(0)
+    for idx in rng.choice(len(reach), 15, replace=False):
+        goal = tuple(int(v) for v in reach[idx])
+        assert times[goal] == pytest.approx(astar(t, t.base, goal)[1])
+    assert np.isinf(times[~t.reachable]).all()
+
+
+def test_naive_detection_eliminates_cell():
+    from dataclasses import replace
+    sc = make_scenario(5, "elderly")
+    sim = Simulation(sc, "bayesian", replace(SimConfig(), detection_model="naive"))
+    for _ in range(20):
+        sim.step()
+    if sim.outcome != "FOUND":
+        for s in sim.trace[1:]:
+            assert sim.agent.belief.p[s["r"], s["c"]] == 0.0
+
+
+def test_distance_only_prior_is_valid_and_different(scenario):
+    p = build_prior(scenario.terrain, PROFILES["hiker"], use_terrain=False)
+    assert p.sum() == pytest.approx(1.0)
+    assert not np.allclose(p, scenario.prior)
+
+
+@pytest.mark.parametrize("overrides", [{"utility": "greedy"}, {"candidates": "prob"},
+                                       {"coordination": "exclude"}, {"prior_terrain": False},
+                                       {"detection_model": "naive"}])
+def test_ablation_variants_run_deterministically(overrides):
+    from dataclasses import replace
+    cfg = replace(SimConfig(), t_max=120.0, **overrides)
+    m1 = Simulation(make_scenario(9, "hiker"), "bayesian", cfg).run().metrics()
+    m2 = Simulation(make_scenario(9, "hiker"), "bayesian", cfg).run().metrics()
+    assert m1 == m2 and m1["outcome"] is not None
+
+
+def test_terrain_robust_across_many_seeds():
+    for seed in range(120):
+        t = generate_terrain(seed)
+        assert t.reachable[t.base] and t.reachable[t.lkp]
+        assert t.reachable.sum() >= 0.5 * t.passable.sum()

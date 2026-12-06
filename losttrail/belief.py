@@ -28,11 +28,13 @@ def terrain_affinity(terrain, profile: Profile):
     return a
 
 
-def build_prior(terrain, profile: Profile):
-    """P0(c) = D(r_c) * A(c) * R(c) / Z, with D(r) = f(r) / (2 pi r)."""
+def build_prior(terrain, profile: Profile, use_terrain: bool = True):
+    """P0(c) = D(r_c) * A(c) * R(c) / Z, with D(r) = f(r) / (2 pi r).
+    use_terrain=False drops A(c) (distance-only prior, used in the ablation study)."""
     r = np.maximum(_dist_km(terrain), 0.5 * terrain.cfg.cell_m / 1000.0)
     d = lognormal_pdf(r, profile.median_km, profile.sigma) / (2 * math.pi * r)
-    p = d * terrain_affinity(terrain, profile) * terrain.reachable
+    a = terrain_affinity(terrain, profile) if use_terrain else 1.0
+    p = d * a * terrain.reachable
     return p / p.sum()
 
 

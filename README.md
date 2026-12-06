@@ -2,92 +2,96 @@
 
 LostTrail is a Python AI agent that directs search teams looking for a person lost in forest or hill terrain.
 It keeps a **probability map** of where the person could be, updates it with **Bayes' rule** after every
-unsuccessful search, and sends each team to the area with the **highest expected chance of detection per minute**,
-using **A\*** to plan routes over slopes, rivers, trails and cliffs.
+unsuccessful search, and sends each team where the **expected chance of detection per minute** is highest —
+using a **Dijkstra** travel-time field to find candidates and **A\*** to plan routes over slopes, rivers, trails and
+cliffs. Three teams share one belief and coordinate through expected-posterior discounting.
 
-Built for the CIA-3 Artificial Intelligence practical (Intelligent AI Agent in Python).
+The full project report is in [`report/LostTrail_Report.pdf`](report/LostTrail_Report.pdf).
 
 ![Live mission](screenshots/03_mission_end_truth.png)
 
-## Why this problem
+## Headline results
 
-When a trekker or pilgrim goes missing, volunteer and forest-department teams usually choose search areas by
-intuition. Professional search and rescue uses Bayesian search theory (it located the Air France 447 wreck in
-2011), but low-resource teams have no tool for it. LostTrail shows how such an agent works and measures how much
-it helps.
+300 held-out, **paired** scenarios (every strategy faces the same terrain, hidden person and detection luck),
+3 teams, 8-hour operational period:
 
-## The agent
+| | Found | Detection AUC | vs Bayesian: success difference (95 % CI) |
+|---|---|---|---|
+| **Bayesian agent** | **39.7 %** | **0.249** | — |
+| Expanding square (standard SAR pattern) | 28.3 % | 0.157 | +11.3 pp (+6.7, +16.0), McNemar p = 8 × 10⁻⁶ |
+| Lawnmower sweep | 11.7 % | 0.074 | +28.0 pp (+22.0, +34.0), McNemar p = 2 × 10⁻¹⁷ |
+
+* **Model mismatch** (person wanders 30 % further than the agent assumes): 34.0 % vs 19.7 % vs 9.3 %.
+* **Sensitivity:** the agent leads for 1–4 teams, 4–12 h budgets and mismatch up to 0.6; with 4 teams it finds 48 %
+  vs 26 % for the expanding square.
+* **Ablation:** removing travel-time reasoning costs 11.0 pp (95 % CI +7.0, +15.3); removing the Dijkstra candidate
+  shortlist costs 4.3 pp (+0.7, +8.0). Terrain-aware prior, imperfect-detection modelling and the coordination
+  variant made no significant difference in this setting — reported honestly in the report.
+
+Design choices were tuned on separate seeds (master seed 7); all reported numbers use master seed 2026.
+
+![Detection curves](results/figures/detection_curves.png)
+
+## How the agent works
 
 | PEAS | |
 |---|---|
 | **Performance** | probability of finding the person within the time budget, time to find, distance walked |
 | **Environment** | 50 × 50 grid of 100 m cells (5 km × 5 km), hidden stationary person |
 | **Actuators** | move each team to a neighbouring cell; entering a cell searches it |
-| **Sensors** | team GPS position, found / not found, terrain map |
+| **Sensors** | team GPS positions, found / not found, terrain map |
 
-Environment: partially observable, stochastic, sequential, static, discrete.
-Agent type: **model-based** (belief state over the hidden location) and **utility-based** (maximises expected
-detection per minute).
+Environment: partially observable, stochastic, sequential, static, discrete. Agent type: **model-based**
+(belief state over the hidden location) and **utility-based** (maximises expected detection per minute).
 
 ```
-Percept ─► Bayesian belief update ─► top-K candidate cells ─► A* travel time ─► utility U ─► move & search
-   ▲                                                                                              │
-   └──────────────────────────────────────── next percept ◄──────────────────────────────────────┘
+Percept ─► Bayes update ─► coordinate (discount other teams' cells) ─► candidates (top-K P·pd ∪ top-K P·pd/T_Dijkstra)
+   ▲                                                                                │
+   └──── move & search each cell ◄── follow A* path ◄── choose max U = Σ P·pd / T_A* ◄┘
 ```
 
 | Component | Method |
 |---|---|
 | Prior | lognormal distance from the last known point ÷ 2πr × terrain affinity (trails, rivers, slopes) |
-| Detection | Koopman: `pd = 1 − exp(−W·L/A)` with sweep width W by vegetation (open 0.80, forest 0.50, dense 0.30) |
+| Detection | Koopman: `pd = 1 − exp(−W·L/A)`; open 0.80, forest 0.50, dense 0.30 (capped at 0.95) |
 | Belief update | `P'(s) = P(s)(1−pd) / (1 − P(s)pd)`, `P'(c) = P(c) / (1 − P(s)pd)` |
-| Decision | `U = Σ P(x)·pd(x) along the path ÷ A* travel minutes` (3 teams share one belief, no double-claiming) |
-| Pathfinding | A* on an 8-connected grid, Tobler's hiking function, octile heuristic (admissible) |
+| Coordination | cells on other teams' plans discounted to `P(x)(1 − pd(x))` (expected posterior) |
+| Decision | `U = Σ P(x)·pd(x) along the A* path ÷ travel minutes` |
+| Pathfinding | A* on an 8-connected grid, Tobler's hiking function, admissible octile heuristic |
 | Termination | found · time budget used · cumulative POS ≥ 0.95 · no useful action |
 
-## Results (100 paired scenarios, 3 teams, 8 h)
+## Installation and running
 
-Every strategy faces the same terrain, the same hidden person and the same detection luck (common random numbers).
-
-| Experiment | Strategy | Found | Mean time (min) | Detection AUC |
-|---|---|---|---|---|
-| A: agent model correct | **Bayesian agent** | **31 %** | **400** | **0.168** |
-| | Expanding square | 23 % | 412 | 0.142 |
-| | Lawnmower sweep | 10 % | 446 | 0.070 |
-| B: model mismatch (+30 %) | **Bayesian agent** | **27 %** | **405** | **0.156** |
-| | Expanding square | 22 % | 429 | 0.106 |
-| | Lawnmower sweep | 10 % | 442 | 0.080 |
-
-Bayesian vs lawnmower: McNemar p = 4.9 × 10⁻⁵ (A), 0.0023 (B). Bayesian vs expanding square: Wilcoxon
-p = 0.045 (A), 0.028 (B); the success-rate difference against expanding square is not significant (McNemar
-p = 0.077, 0.27). Not-found runs count as 8 h in the time column.
-
-![Detection curves](results/figures/detection_curves.png)
-
-## Run it
-
-Requires Python 3.10 or newer.
+Requires **Python 3.10+** (developed on 3.11, Windows 11).
 
 ```bash
 git clone https://github.com/kvritesh/losttrail.git
 cd losttrail
 python -m venv .venv
-.venv\Scripts\activate                       # Windows  (macOS/Linux: source .venv/bin/activate)
+.venv\Scripts\activate              # Windows   (macOS/Linux: source .venv/bin/activate)
 pip install -r requirements.txt
-
-streamlit run app.py                         # dashboard at http://localhost:8501
-python -m pytest -q                          # 24 tests
-python -m experiments.run_experiments        # 100 paired scenarios x 2 experiments (~2-3 min)
-python -m experiments.analyse                # statistics + figures in results/
 ```
 
-Pre-computed results are already in `results/`, so the dashboard's Experiments tab works straight after cloning.
+| Task | Command |
+|---|---|
+| Launch the dashboard (http://localhost:8501) | `streamlit run app.py` |
+| Run the 33 tests | `python -m pytest -q` |
+| Re-run all experiments (~9 min with 24 processes) | `python -m experiments.run_experiments` |
+| Only one suite | `python -m experiments.run_experiments --suite main` (`ablation`, `sensitivity`, `dev`) |
+| Recompute statistics and figures | `python -m experiments.analyse` |
+| Rebuild the PDF report | `python scripts/build_report.py` |
+| Recapture screenshots (dashboard on port 8517) | `python scripts/capture_screenshots.py` |
+
+Pre-computed results are included in `results/`, so the dashboard's Experiments tab works straight after cloning.
+The report and screenshot scripts additionally need `pip install markdown playwright` and Microsoft Edge.
 
 ## Dashboard
 
-* **Live mission** — terrain and team paths, live belief heatmap, KPIs (POS, entropy, max P), and a
-  *Why this decision?* table showing each candidate's P, pd, travel time and utility.
-* **Head-to-head** — Bayesian agent vs a baseline on the same scenario.
-* **Experiments** — detection curves and paired statistical tests from `results/`.
+* **Live mission** — terrain and team paths, live belief heatmap with 50 % / 90 % probability-containment contours,
+  KPIs (POS, entropy, 90 % area), an *Animate 2 h* mode, and a *Why this decision?* table with each candidate's
+  P, pd, travel time and utility.
+* **Head-to-head** — the Bayesian agent vs a baseline on the same scenario.
+* **Experiments** — detection curves, paired tests with bootstrap confidence intervals, ablation and sensitivity.
 * **How it works** — PEAS and equations.
 
 | | |
@@ -97,31 +101,28 @@ Pre-computed results are already in `results/`, so the dashboard's Experiments t
 ## Project structure
 
 ```
-losttrail/        core package: config, terrain, pathfinding (A*), belief (prior + Bayes), agents, simulation
-experiments/      run_experiments.py (paired seeded runs), analyse.py (stats + figures)
-results/          CSVs, summary.json/md, figures/
-tests/            pytest suite (Bayes update, A* optimality, reproducibility, information hiding)
+losttrail/        config, terrain, pathfinding (A*, Dijkstra), belief (prior, Bayes), agents, simulation
+experiments/      run_experiments.py (parallel paired suites), analyse.py (statistics, bootstrap CIs, figures)
+results/          raw per-episode CSVs (incl. dev tuning runs), summary.json/.md, run_meta.json, figures/
+tests/            33 pytest tests
 app.py            Streamlit command centre
-scripts/          screenshot capture, report builder
-report/           project report (Markdown + PDF)
-docs/             viva notes
+scripts/          screenshot capture, PDF report builder
+report/           LostTrail_Report.pdf and its Markdown source
+docs/             viva_notes.md
 screenshots/      dashboard screenshots
 ```
 
 ## Assumptions and limitations
 
 Stationary person; no false positives; detection independent between passes; map known perfectly; person always
-inside the 5 km area; profile parameters are illustrative (inspired by Koester's lost-person behaviour research,
-not exact ISRID figures); terrain is synthetic. See the report for discussion.
+inside the 5 km area; synthetic terrain; profile parameters illustrative (inspired by Koester's lost-person
+behaviour research, not exact ISRID figures). See §8 of the report.
 
 ## References
 
-* Koopman, B. O. *Search and Screening* (1946/1980).
-* Stone, L. D. *Theory of Optimal Search* (1975).
-* Koester, R. J. *Lost Person Behavior* (2008).
-* Tobler, W. "Three presentations on geographical analysis and modeling" (1993) — hiking function.
-* Hart, Nilsson & Raphael. "A Formal Basis for the Heuristic Determination of Minimum Cost Paths" (1968).
-* Russell & Norvig. *Artificial Intelligence: A Modern Approach*, 4th ed.
+Koopman, *Search and Screening* (1980) · Stone, *Theory of Optimal Search* (1975) · Koester, *Lost Person Behavior*
+(2008) · Tobler (1993) hiking function · Hart, Nilsson & Raphael (1968) A\* · Dijkstra (1959) ·
+Russell & Norvig, *AI: A Modern Approach*, 4th ed.
 
 ## License
 

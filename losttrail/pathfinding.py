@@ -8,6 +8,9 @@ less than step_length * t_min.
 import heapq
 import math
 
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import dijkstra
+
 SQ2 = math.sqrt(2.0)
 MOVES = ((-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0),
          (-1, -1, SQ2), (-1, 1, SQ2), (1, -1, SQ2), (1, 1, SQ2))
@@ -65,6 +68,36 @@ def astar_grid(passable, cost, penalty, start, goal, t_min, use_heuristic=True):
     """A* on raw numpy arrays (used for trail generation and tests)."""
     return _astar(passable.tolist(), cost.tolist(), penalty.tolist(), passable.shape[0],
                   tuple(start), tuple(goal), t_min, use_heuristic)
+
+
+def _graph(terrain):
+    """Sparse directed graph of the same moves and costs A* uses (built once per terrain)."""
+    g = getattr(terrain, "_graph", None)
+    if g is None:
+        n, P, T, pen = terrain.size, terrain._passable_l, terrain._t_l, terrain._pen_l
+        rows, cols, w = [], [], []
+        for r in range(n):
+            for c in range(n):
+                if not P[r][c]:
+                    continue
+                for dr, dc, length in MOVES:
+                    nr, nc = r + dr, c + dc
+                    if not (0 <= nr < n and 0 <= nc < n) or not P[nr][nc]:
+                        continue
+                    if dr and dc and not (P[r + dr][c] and P[r][c + dc]):
+                        continue
+                    rows.append(r * n + c)
+                    cols.append(nr * n + nc)
+                    w.append(length * T[nr][nc] + pen[nr][nc])
+        g = csr_matrix((w, (rows, cols)), shape=(n * n, n * n))
+        terrain._graph = g
+    return g
+
+
+def travel_times(terrain, start):
+    """Single-source Dijkstra: minutes from `start` to every cell (inf if unreachable)."""
+    n = terrain.size
+    return dijkstra(_graph(terrain), indices=start[0] * n + start[1]).reshape(n, n)
 
 
 def step_cost(terrain, a, b):

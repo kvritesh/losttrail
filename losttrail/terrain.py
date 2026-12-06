@@ -57,6 +57,7 @@ class Terrain:
         self._passable_l = self.passable.tolist()
         self._t_l = self.t_cell.tolist()
         self._pen_l = self.penalty.tolist()
+        self._graph = None  # sparse graph for Dijkstra, built lazily
 
 
 def _noise(rng, n, octaves):
@@ -121,6 +122,13 @@ def generate_terrain(seed: int, cfg: SimConfig = SimConfig()) -> Terrain:
     # Last known point: a reachable cell in the central region.
     lo, hi = int(n * 0.3), int(n * 0.7)
     central = [tuple(p) for p in np.argwhere(reachable[lo:hi, lo:hi]) + lo]
+    if reachable.sum() < 0.5 * passable.sum() or not central:
+        # Rare: base camp landed in an isolated pocket. Move it to an edge cell of the largest region.
+        main = np.argmax(np.bincount(labels.ravel())[1:]) + 1
+        edges = [e for e in edges if labels[e] == main]
+        base = edges[rng.integers(len(edges))]
+        reachable = labels == main
+        central = [tuple(p) for p in np.argwhere(reachable[lo:hi, lo:hi]) + lo]
     lkp = central[rng.integers(len(central))]
 
     # Trails follow gentle ground: base -> LKP -> a far trailhead.

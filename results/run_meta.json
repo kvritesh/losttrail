@@ -1,6 +1,8 @@
 {
-  "master_seed": 2026,
-  "n_scenarios": 100,
+  "eval_master_seed": 2026,
+  "dev_master_seed": 7,
+  "n_scenarios": 300,
+  "n_sensitivity": 100,
   "config": {
     "size": 50,
     "cell_m": 100.0,
@@ -11,14 +13,37 @@
     "pd_cap": 0.95,
     "utility_eps": 1e-07,
     "cliff_percentile": 95.0,
-    "river_penalty_min": 10.0
+    "river_penalty_min": 10.0,
+    "candidates": "travel",
+    "utility": "rate",
+    "detection_model": "bayes",
+    "coordination": "discount",
+    "prior_terrain": true
   },
   "strategies": [
     "bayesian",
-    "lawnmower",
-    "expanding_square"
+    "expanding_square",
+    "lawnmower"
   ],
-  "git_commit": "uncommitted",
-  "runtime_s": 138.3,
-  "timestamp": "2026-12-06 15:51:15"
+  "ablations": {
+    "full": {},
+    "no_travel_cost": {
+      "utility": "greedy"
+    },
+    "naive_detection": {
+      "detection_model": "naive"
+    },
+    "distance_only_prior": {
+      "prior_terrain": false
+    },
+    "prob_only_shortlist": {
+      "candidates": "prob"
+    },
+    "exclusive_coordination": {
+      "coordination": "exclude"
+    }
+  },
+  "code_commit": "d6791bd + working-tree changes committed together with these results",
+  "runtime_s": 529.0,
+  "timestamp": "2026-12-06 16:29:05"
 }

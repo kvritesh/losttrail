@@ -11,7 +11,7 @@ import math
 import numpy as np
 
 from .belief import BeliefMap
-from .pathfinding import astar
+from .pathfinding import astar, travel_times
 
 
 class Agent:
@@ -35,7 +35,8 @@ class Agent:
         self.pos[team] = percept.position
         self.visited.add(percept.position)
         if not percept.found:
-            self.belief.update_not_found(percept.position, self.terrain.pd[percept.position])
+            pd = 1.0 if self.cfg.detection_model == "naive" else self.terrain.pd[percept.position]
+            self.belief.update_not_found(percept.position, pd)
 
     def claimed(self, team):
         """Cells other teams are already heading to or through."""
@@ -68,35 +69,45 @@ class BayesianSearchAgent(Agent):
     def choose_target(self, team):
         """Utility-based decision: maximise expected detection probability per minute.
 
-        U(path to c) = sum_{x in path, x != start, x unclaimed} P(x) * pd(x)  /  T(path)
-        Candidates are the top-K reachable, unclaimed cells by P(c) * pd(c); T comes from A*.
+        1. Coordination: cells other teams will search are discounted to the probability
+           expected AFTER their search, P(x)(1 - pd(x)) (expected-posterior coordination).
+        2. Candidates: top-K cells by P*pd, plus top-K by P*pd / T where T is the travel time
+           to every cell from one Dijkstra run, so nearby good cells are never overlooked.
+        3. Utility: U = sum_{x in A* path} P(x) pd(x) / T_A*(path); choose the highest U.
         """
-        t = self.terrain
+        t, cfg = self.terrain, self.cfg
         here = self.pos[team]
-        claimed = self.claimed(team)
-        score = self.belief.p * t.pd
+        p = self.belief.p.copy()
+        for cell in self.claimed(team):
+            p[cell] *= (1.0 - t.pd[cell]) if cfg.coordination == "discount" else 0.0
+        score = p * t.pd
         score[~t.reachable] = 0.0
         score[here] = 0.0  # a move is required; returning later re-searches it
-        for cell in claimed:
-            score[cell] = 0.0
-        k = self.cfg.k_candidates
-        flat = np.argpartition(score.ravel(), -k)[-k:]
+
+        k = cfg.k_candidates
+        shortlist = set(np.argpartition(score.ravel(), -k)[-k:].tolist())
+        if cfg.candidates == "travel":
+            times = travel_times(t, here)
+            rate = np.where(np.isfinite(times) & (times > 0), score / np.maximum(times, 1e-9), 0.0)
+            shortlist |= set(np.argpartition(rate.ravel(), -k)[-k:].tolist())
+
         candidates = []
-        for f in flat:
-            cell = (int(f // t.size), int(f % t.size))
+        for f in shortlist:
+            cell = (f // t.size, f % t.size)
             if score[cell] <= 0:
                 continue
             path, minutes = astar(t, here, cell)
             if not path or minutes <= 0:
                 continue
-            cells = [x for x in dict.fromkeys(path[1:]) if x not in claimed]
-            gain = float(sum(self.belief.p[x] * t.pd[x] for x in cells))
-            candidates.append({"team": team, "cell": cell, "P": float(self.belief.p[cell]),
-                               "pd": float(t.pd[cell]), "T": float(minutes), "gain": gain,
-                               "U": gain / minutes})
-        candidates.sort(key=lambda d: (-d["U"], d["T"]))
+            gain = float(sum(p[x] * t.pd[x] for x in dict.fromkeys(path[1:])))
+            candidates.append({"team": team, "cell": cell, "P": float(p[cell]), "pd": float(t.pd[cell]),
+                               "T": float(minutes), "gain": gain, "U": gain / minutes})
+        if cfg.utility == "greedy":  # ablation: goal-based, ignores travel time
+            candidates.sort(key=lambda d: (-d["P"] * d["pd"], d["T"]))
+        else:
+            candidates.sort(key=lambda d: (-d["U"], d["T"]))
         self.last_decision = candidates
-        if not candidates or candidates[0]["U"] < self.cfg.utility_eps:
+        if not candidates or candidates[0]["gain"] / candidates[0]["T"] < cfg.utility_eps:
             return None
         return candidates[0]["cell"]
 
